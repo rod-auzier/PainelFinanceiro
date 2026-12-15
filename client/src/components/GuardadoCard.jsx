@@ -1,5 +1,5 @@
 /**
- * GuardadoCard — card principal "Total guardado" da aba PORQUINHO (somente leitura).
+ * GuardadoCard — o PAINEL LATERAL (340px) da aba PORQUINHO: "Total guardado" (somente leitura).
  *
  * REGRA: Total guardado = SOMA DAS CAIXINHAS. Só isso (a mesma regra do servidor, em
  * server/src/services/guardado.js → `calcularGuardado`). O resultado dos meses (receitas − despesas)
@@ -12,13 +12,19 @@
  *      (e não de `guardado.total`) só para acompanhar na hora as mudanças otimistas; é o mesmo valor
  *      que a API devolve em `guardado.total` depois de sincronizar.
  *
- * À direita, só informações de ritmo (fora do total): "Média guardada por mês (base: N meses)" (só com
+ *  - caixinhas {Array<{ _id, nome, valor }>}  caixinhas já ordenadas (maior → menor) — para a barra.
+ *  - cores     {Map<string, string>}          cor de cada caixinha (a mesma da lista).
+ *
+ * De cima para baixo: "TOTAL GUARDADO" com o valor grande em verde; a barra EMPILHADA fina com a
+ * proporção de cada caixinha (<BarraCaixinhas>, cores das caixinhas, 2px entre as fatias, sem legenda —
+ * a lista ao lado já mostra os nomes); embaixo, só informações de ritmo (fora do total): "Média guardada por mês (base: N meses)" (só com
  * ao menos 1 mês fechado) e o mês em andamento. Valor grande em verde; valores em <Money>.
  */
 import { formatarDataIso, rotuloMesCurto } from '../lib/mes.js';
+import BarraCaixinhas from './BarraCaixinhas.jsx';
 import Money from './Money.jsx';
 
-export default function GuardadoCard({ guardado, totalCaixinhas }) {
+export default function GuardadoCard({ guardado, totalCaixinhas, caixinhas = [], cores = new Map() }) {
   if (!guardado) {
     return <div className="rounded border border-border bg-surface p-4 text-muted">Carregando total guardado…</div>;
   }
@@ -27,10 +33,17 @@ export default function GuardadoCard({ guardado, totalCaixinhas }) {
   return (
     <section className="rounded border border-border bg-surface p-4 sm:p-5" aria-label="Total guardado">
       <p className="text-xs uppercase tracking-wide text-muted">Total guardado</p>
-      <Money value={total} tone="auto" className="mt-1 block text-[2rem] sm:text-4xl" />
+      <Money value={total} tone="auto" className="mt-1 block text-[2rem] font-semibold leading-tight" />
+
+      {/* Proporção de cada caixinha no total (só quando há valor para dividir). */}
+      {total > 0 && (
+        <div className="mt-3">
+          <BarraCaixinhas caixinhas={caixinhas} cores={cores} total={total} legenda={false} fina />
+        </div>
+      )}
 
       {/* Ritmo (informativo, fora do total): média mensal e mês em andamento. */}
-      <dl className="mt-3 space-y-1 text-sm text-muted">
+      <dl className="mt-4 space-y-1 border-t border-border pt-3 text-sm text-muted">
         {/* Média guardada por mês (base da previsão das metas). Só existe com ao menos 1 mês fechado. */}
         {guardado.mediaMensal != null && guardado.mesesFechados > 0 && (
           <div className="flex items-baseline justify-between gap-3">

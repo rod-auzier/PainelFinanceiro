@@ -1,6 +1,11 @@
 /**
- * MetaItem — uma meta da lista: checkbox grande + título + (opcional) barra de
- * progresso + botões de editar e excluir.
+ * MetaItem — UM CARD da lista de metas (um por meta, em coluna), no esqueleto comum das páginas:
+ *   [☐ título ............................ R$ saldo / R$ alvo] [✎ ✕ no hover]
+ *   Acompanhando: [caixinha ou Total guardado] trocar ▾
+ *   ████████████░░░░░░░░  (barra verde)
+ *   N%                                     previsão: Mar 2027
+ * Editar/excluir são as <AcoesLinha> compartilhadas (components/PaginaLancamentos.jsx): escondidas até o
+ * HOVER do card em telas com mouse, sempre visíveis no toque. O checkbox (concluir à mão) continua.
  *
  * Props:
  *  - meta       {{ _id, titulo, concluida, valorAlvo: number|null, caixinhaId: string|null,
@@ -23,7 +28,8 @@
  *  - acessibilidade: <input type="checkbox"> real oculto só visualmente (`sr-only`);
  *  - META COM VALOR: abaixo do título, "Acompanhando:" + pílula (bolinha + nome da caixinha, ou "Total
  *    guardado (todas as caixinhas)") + link dourado "trocar ▾" (troca SÓ esse campo, ali mesmo); depois a
- *    barra de progresso verde, "R$ saldo / R$ alvo", a porcentagem e a previsão ("~" quando aproximada).
+ *    barra de progresso verde; "R$ saldo / R$ alvo" fica na linha do título, à direita; embaixo, a
+ *    porcentagem e a previsão curta ("previsão: Mar 2027", "~" quando aproximada — lib/previsao.js).
  *    Metas sem valor continuam sendo um checklist simples (sem barra);
  *  - EDIÇÃO inline (lápis): título, valor e o que a meta acompanha (Total guardado | Caixinha
  *    específica), com Salvar/Cancelar. Valor vazio = meta sem valor;
@@ -36,35 +42,10 @@ import { useState } from 'react';
 import Money from './Money.jsx';
 import CategoriaPonto from './CategoriaPonto.jsx';
 import SeletorAcompanhamento from './SeletorAcompanhamento.jsx';
-import { textoPrevisao } from '../lib/previsao.js';
+import { textoPrevisaoCurto } from '../lib/previsao.js';
+import { AcoesLinha, CAMPO_EDICAO } from './PaginaLancamentos.jsx';
 
-const BOTAO_ICONE =
-  'flex h-11 w-11 shrink-0 items-center justify-center rounded text-muted';
-
-const CAMPO =
-  'min-h-[44px] w-full rounded border border-border bg-bg px-3 py-2 text-base text-fg ' +
-  'placeholder:text-muted focus:border-accent focus:outline-none';
-
-function IconeLixeira() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3 6h18" />
-      <path d="M8 6V4h8v2" />
-      <path d="M19 6l-1 14H6L5 6" />
-      <path d="M10 11v6" />
-      <path d="M14 11v6" />
-    </svg>
-  );
-}
-
-function IconeLapis() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
+const CAMPO = CAMPO_EDICAO; // o mesmo campo da edição em Despesas/Receitas/Porquinho
 
 /** Pílula do que a meta acompanha: bolinha + nome da caixinha, ou "Total guardado (todas as caixinhas)". */
 function PilulaAcompanhamento({ caixinha, cor }) {
@@ -88,7 +69,7 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
   const acomp = meta.acompanhamento ?? { caixinha: null, saldoAtual: 0, progresso: 0, previsao: null };
   const temValor = meta.valorAlvo != null && meta.valorAlvo > 0;
   const fracao = acomp.progresso ?? 0; // calculado no servidor (0–1)
-  const previsao = textoPrevisao(acomp.previsao);
+  const previsao = textoPrevisaoCurto(acomp.previsao);
   // floor: 99,6% aparece como 99%, só mostra 100% quando o alvo foi realmente atingido.
   const porcentagem = Math.floor(fracao * 100);
 
@@ -174,7 +155,7 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
 
   // ---------- Modo normal ----------
   return (
-    <li className="rounded border border-border bg-surface pr-1">
+    <li className="group rounded border border-border bg-surface pr-1 transition-colors hover:border-[color-mix(in_srgb,var(--color-fg)_14%,var(--color-border))]">
       <div className="flex items-center gap-1">
         {/* Área de toque principal: caixa + título. */}
         <label className="flex min-h-[56px] min-w-0 flex-1 cursor-pointer items-center gap-3 pl-3">
@@ -201,12 +182,16 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
           </span>
         </label>
 
-        <button type="button" onClick={iniciarEdicao} aria-label={`Editar meta: ${meta.titulo}`} className={`${BOTAO_ICONE} hover:text-accent`}>
-          <IconeLapis />
-        </button>
-        <button type="button" onClick={() => onExcluir(meta)} aria-label={`Excluir meta: ${meta.titulo}`} className={`${BOTAO_ICONE} hover:text-negative`}>
-          <IconeLixeira />
-        </button>
+        {/* "R$ saldo / R$ alvo" à direita do nome — o saldo do que a meta acompanha (caixinha ou total).
+            No celular não cabe ao lado do nome: desce para logo acima da barra (ver abaixo). */}
+        {temValor && (
+          <span className="hidden shrink-0 text-right text-sm text-muted sm:inline">
+            <Money value={acomp.saldoAtual} className="text-fg" /> / <Money value={meta.valorAlvo} />
+          </span>
+        )}
+
+        {/* Editar / excluir: no hover do card (sempre visíveis no toque). */}
+        <AcoesLinha nome={`meta: ${meta.titulo}`} onEditar={iniciarEdicao} onExcluir={() => onExcluir(meta)} />
       </div>
 
       {/* Meta com valor: "Acompanhando:" + pílula + "trocar ▾", barra, "R$ saldo / R$ alvo", % e previsão. */}
@@ -261,6 +246,10 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
             </div>
           )}
 
+          {/* Celular: "R$ saldo / R$ alvo" aqui, já que não cabe na linha do nome. */}
+          <p className="mb-1.5 text-sm text-muted sm:hidden">
+            <Money value={acomp.saldoAtual} className="text-fg" /> / <Money value={meta.valorAlvo} />
+          </p>
           <div
             role="progressbar"
             aria-label={`Progresso da meta ${meta.titulo}`}
@@ -271,15 +260,11 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
           >
             <div className="h-full rounded-full bg-positive transition-[width] duration-500" style={{ width: `${fracao * 100}%` }} />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-3 text-sm text-muted">
-            {/* "R$ saldo / R$ alvo" — o saldo do que a meta acompanha (caixinha ou total guardado). */}
-            <span>
-              <Money value={acomp.saldoAtual} className="text-fg" /> / <Money value={meta.valorAlvo} />
-            </span>
-            <span className="num text-fg">{porcentagem}%</span>
+          {/* "N%" à esquerda e a previsão (só metas com valor pendentes) à direita. */}
+          <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-muted">
+            <span className="num text-sm text-fg">{porcentagem}%</span>
+            {previsao && <span>{previsao}</span>}
           </div>
-          {/* Previsão de quando a meta é atingida no ritmo atual (só metas com valor pendentes). */}
-          {previsao && <p className="mt-1 text-xs text-muted">{previsao}</p>}
         </div>
       )}
     </li>

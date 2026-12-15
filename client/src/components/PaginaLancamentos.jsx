@@ -1,13 +1,18 @@
 /**
- * PaginaLancamentos — peças de LAYOUT compartilhadas pelas telas de Despesas e Receitas (só
- * apresentação; nenhuma regra de negócio). As duas páginas montam a mesma estrutura:
+ * PaginaLancamentos — peças de LAYOUT compartilhadas pelas telas de Despesas, Receitas, Porquinho e
+ * Metas (só apresentação; nenhuma regra de negócio). Todas montam o MESMO esqueleto:
  *
  *   <div className="container-pagina">            ← contêiner único (index.css, até 1120px, centralizado)
- *     <CabecalhoPagina />                         ← título + "Mês · situação" | [mês ▾] Hoje [+ Nova …]
+ *     <CabecalhoPagina />                         ← título + subtítulo | [mês ▾] Hoje (só nas mensais) [+ Nova …]
  *     <FaixaFormulario />                         ← formulário recolhido; abre com "+ Nova …"
  *     <CorpoComPainel painel={…} lista={…} />     ← lista (1fr) + painel lateral (340px), gap 20px
- *       <CardLista …>                             ← card da lista: barra opcional + linhas + "Total"
+ *       <CardLista …>                             ← card da lista: barra opcional + linhas + "Total" (opcional)
  *         <li className={CLASSE_LINHA}> … <AcoesLinha /> </li>
+ *
+ * Despesas e Receitas são MENSAIS (cabeçalho com seletor de mês; subtítulo "Mês · situação").
+ * Porquinho e Metas NÃO são mensais: passam `subtitulo` e nenhum `mes`, e o seletor não aparece.
+ * Metas usa um card por meta em vez do <CardLista> (cada meta tem barra e previsão), mas com as
+ * mesmas <AcoesLinha> no hover.
  *
  * Exporta também os estilos de campo (`CAMPO_FAIXA`, `CAMPO_EDICAO`) e `CLASSE_EDICAO` (linha em
  * modo edição), para os formulários das duas telas ficarem idênticos.
@@ -56,19 +61,22 @@ export function IconeLapis() {
 }
 
 /**
- * Cabeçalho da página: título + subtítulo "Mês · situação" à esquerda; à direita o seletor de mês
- * (botão do mês ▾ + "Hoje") e o botão dourado "+ Nova …" que abre/fecha a faixa do formulário.
+ * Cabeçalho da página: título + subtítulo pequeno cinza à esquerda; à direita o seletor de mês
+ * (botão do mês ▾ + "Hoje" — SÓ quando a página é mensal, isto é, recebe `mes`) e o botão dourado
+ * "+ Nova …" que abre/fecha a faixa do formulário.
  * Fica dentro do contêiner, então termina exatamente na borda direita do painel lateral.
+ * @param {string} [mes]        página mensal: mostra o seletor e o subtítulo "Mês · situação".
+ * @param {string} [subtitulo]  página não mensal (Porquinho, Metas): texto fixo do subtítulo.
  */
-export function CabecalhoPagina({ titulo, mes, onTrocarMes, rotuloNovo, formAberto, onAlternarForm }) {
+export function CabecalhoPagina({ titulo, subtitulo, mes, onTrocarMes, rotuloNovo, formAberto, onAlternarForm }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div>
         <h1 className="text-lg font-semibold">{titulo}</h1>
-        <p className="text-xs text-muted">{subtituloDoMes(mes)}</p>
+        <p className="text-xs text-muted">{mes ? subtituloDoMes(mes) : subtitulo}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <SeletorMes mes={mes} onChange={onTrocarMes} />
+        {mes && <SeletorMes mes={mes} onChange={onTrocarMes} />}
         <button
           type="button"
           aria-expanded={formAberto}
@@ -131,17 +139,20 @@ export function CorpoComPainel({ painel, lista, rotuloPainel }) {
 
 /**
  * Card da lista: barra do topo opcional, as linhas (`children`) e o rodapé só com "Total" + o valor
- * grande (`tom`: 'negative' em Despesas, 'positive' em Receitas), à direita.
+ * grande (`tom`: 'negative' em Despesas, 'positive' em Receitas e Porquinho), à direita.
+ * Sem `total` (null/undefined), o rodapé não aparece.
  */
 export function CardLista({ rotulo, barra, total, tom, children }) {
   return (
     <section className="overflow-hidden rounded border border-border bg-surface" aria-label={rotulo}>
       {barra && <div className="space-y-2 border-b border-border p-3">{barra}</div>}
       {children}
-      <div className="flex items-baseline justify-end gap-3 border-t border-border bg-[color-mix(in_srgb,var(--color-fg)_4%,var(--color-surface))] px-4 py-3">
-        <span className="text-sm text-muted">Total</span>
-        <Money value={total} tone={tom} className="text-xl font-bold" />
-      </div>
+      {total != null && (
+        <div className="flex items-baseline justify-end gap-3 border-t border-border bg-[color-mix(in_srgb,var(--color-fg)_4%,var(--color-surface))] px-4 py-3">
+          <span className="text-sm text-muted">Total</span>
+          <Money value={total} tone={tom} className="text-xl font-bold" />
+        </div>
+      )}
     </section>
   );
 }

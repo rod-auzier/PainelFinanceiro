@@ -17,16 +17,7 @@
  */
 import { Link } from 'react-router-dom';
 import Money from './Money.jsx';
-
-const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-
-/** Texto da previsão: "previsão: Mar 2027", "previsão: ~Mar 2027" ou "sem previsão". */
-function textoPrevisao(previsao) {
-  if (!previsao) return null;
-  if (previsao.tipo !== 'data') return 'sem previsão no ritmo atual';
-  const [ano, m] = previsao.mes.split('-').map(Number);
-  return `previsão: ${previsao.aproximada ? '~' : ''}${MESES[m - 1]} ${ano}`;
-}
+import { textoPrevisaoCurto } from '../lib/previsao.js'; // mesmo texto do rodapé de cada meta na aba Metas
 
 export default function MetaDestaque({ destaque, erro }) {
   const rotulo = <p className="text-xs uppercase tracking-wide text-muted">Meta</p>;
@@ -73,7 +64,7 @@ export default function MetaDestaque({ destaque, erro }) {
   const acomp = meta.acompanhamento ?? { saldoAtual: 0, progresso: 0, previsao: null };
   const fracao = Math.max(0, Math.min(acomp.progresso ?? 0, 1));
   const porcentagem = Math.floor(fracao * 100); // como na aba Metas (MetaItem)
-  const previsao = textoPrevisao(acomp.previsao);
+  const previsao = textoPrevisaoCurto(acomp.previsao);
 
   return (
     <Link

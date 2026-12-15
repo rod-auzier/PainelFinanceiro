@@ -38,3 +38,21 @@ export function textoPrevisao(previsao) {
   const til = previsao.aproximada ? '~' : '';
   return `No ritmo atual, chega em ${til}${rotuloMesAbreviado(previsao.mes)}${previsao.aproximada ? ' (aproximada)' : ''}`;
 }
+
+const MESES_CAPITAIS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+/**
+ * Versão CURTA da previsão, para o rodapé de cada meta (aba Metas) e o bloco "Meta" do Resumo:
+ *   { tipo: 'data', mes: '2027-03' }                   → "previsão: Mar 2027"
+ *   { tipo: 'data', mes: '2027-03', aproximada: true } → "previsão: ~Mar 2027"  (meta ligada a caixinha)
+ *   { tipo: 'sem-previsao' }                           → "sem previsão no ritmo atual"
+ *   null                                               → null (não mostra nada)
+ * Só texto: a conta continua no servidor (services/metas.js).
+ * @param {null | { tipo: string, mes?: string, aproximada?: boolean }} previsao
+ */
+export function textoPrevisaoCurto(previsao) {
+  if (!previsao) return null;
+  if (previsao.tipo !== 'data') return 'sem previsão no ritmo atual';
+  const [ano, m] = previsao.mes.split('-').map(Number);
+  return `previsão: ${previsao.aproximada ? '~' : ''}${MESES_CAPITAIS[m - 1]} ${ano}`;
+}

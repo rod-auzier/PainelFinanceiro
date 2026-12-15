@@ -96,13 +96,14 @@ Finanças/
 │       │   ├── MenuUsuario.jsx              # menu do avatar no topo do celular (Perfil / Sair)
 │       │   ├── Layout.jsx                   # sidebar (>=md) / bottom nav (<md) + <Outlet>
 │       │   ├── IconesNav.jsx                # ícones de linha (SVG inline) do menu
-│       │   ├── PaginaLancamentos.jsx        # layout COMPARTILHADO de Despesas/Receitas: cabeçalho, faixa do form, corpo, card, linha, ações
+│       │   ├── PaginaLancamentos.jsx        # layout COMPARTILHADO de Despesas/Receitas/Porquinho/Metas: cabeçalho, faixa do form, corpo, card, linha, ações
 │       │   ├── ListaReceitas.jsx            # Receitas: card da lista (2 áreas por linha, edição, total)
 │       │   ├── ReceitasMesCard.jsx          # Receitas (painel lateral): total do mês + fixas / avulsas
-│       │   ├── GuardadoCard.jsx             # Porquinho: card "Total guardado" (= soma das caixinhas) + média e mês em andamento
-│       │   ├── BarraCaixinhas.jsx           # Porquinho: barra empilhada + legenda (nome e %)
-│       │   ├── CaixinhaItem.jsx             # Porquinho: caixinha (cor, nome, valor, editar, excluir com confirmação)
-│       │   ├── MetaItem.jsx                 # meta: checkbox grande, barra de progresso, editar, lixeira
+│       │   ├── GuardadoCard.jsx             # Porquinho: painel lateral "Total guardado" (= soma das caixinhas), barra fina, média e mês em andamento
+│       │   ├── BarraCaixinhas.jsx           # Porquinho: barra empilhada (legenda opcional; fina no painel lateral)
+│       │   ├── CaixinhaItem.jsx             # Porquinho: LINHA da lista (cor, nome, valor; editar/excluir no hover, exclusão com confirmação)
+│       │   ├── MetaItem.jsx                 # Metas: card de UMA meta (checkbox, saldo/alvo, acompanhando, barra, %, previsão; ações no hover)
+│       │   ├── MetasResumoCard.jsx          # Metas: painel lateral "Resumo" (total guardado, média, próxima meta a concluir)
 │       │   ├── Money.jsx                    # valor R$ em fonte mono + tabular-nums
 │       │   ├── SeletorMes.jsx               # [mês ▾] Hoje — navegação entre meses (Receitas/Despesas/Resumo)
 │       │   ├── MonthPicker.jsx              # botão do mês + painel ‹ ANO › com a grade Jan…Dez (usado pelo SeletorMes)
@@ -827,22 +828,31 @@ nome e valor (ex.: "Caixinha Nubank" R$ 10.000, "Caixinha Mercado Livre" R$ 10.0
 Binance" R$ 30.000). A **soma das caixinhas** substituiu o antigo campo único "Saldo inicial
 guardado" da aba Metas.
 
-**Card "Total guardado"** (topo): o valor grande em verde é a **soma das caixinhas** (só isso). Ao
-lado, como informação: *Média guardada por mês (base: N meses)* (só com ao menos 1 mês fechado) e,
-discreta, *Mês em andamento (novembro/2026), entra em 01/12/2026*. Ver
-[Total guardado e média](#total-guardado-e-média).
+**Organização da tela** — o **mesmo esqueleto** de Despesas e Receitas (peças compartilhadas em
+`client/src/components/PaginaLancamentos.jsx`, sem CSS duplicado):
+- contêiner centralizado de até **1120px**; **cabeçalho** com "Porquinho" e o subtítulo *Onde seu
+  dinheiro está guardado* à esquerda e o botão dourado **+ Nova caixinha** à direita (sem seletor de
+  mês: a página não é mensal);
+- **faixa do formulário recolhida**: abre pelo botão, numa linha com borda dourada sutil (Nome | Valor |
+  *Adicionar* ✕); Enter adiciona, a faixa **continua aberta** depois de adicionar e **Esc** ou ✕ fecha;
+- corpo em 2 colunas (gap de 20px): **lista** à esquerda (1fr) e **painel lateral** de **340px** à
+  direita. Em telas mais estreitas que `lg` (1024px — o mesmo ponto de Despesas/Receitas), uma coluna
+  com o painel **em cima** da lista.
 
-**Seção "Caixinhas"**
-- **Barra empilhada** horizontal com a proporção de cada caixinha no total delas, uma cor por
-  caixinha, e legenda com nome e %. As cores são as da paleta das categorias (tons discretos, sem
-  verde/vermelho puros) e seguem a **ordem de criação** — a cor de uma caixinha não muda quando os
-  valores mudam (com mais de 10 caixinhas a paleta recomeça).
-- **Lista** da **maior para a menor** (cards em 2 colunas no desktop, 1 no celular): bolinha de cor,
-  nome, valor em fonte mono, **editar** (nome e valor viram campos ali mesmo; Enter salva, Esc cancela)
-  e **excluir** (com confirmação na própria linha).
-- **Adicionar caixinha**: nome (placeholder "Ex.: Caixinha Nubank"), valor (R$) e *Adicionar* — Enter
-  também adiciona. Contador "N de 20".
-- **Estado vazio** amigável quando não há caixinhas.
+**Lista (card "Caixinhas")**: contador **"N de 20"** na barra do topo; uma **linha** por caixinha, da
+**maior para a menor** — bolinha de cor + nome à esquerda, valor em fonte mono à direita; **editar**
+(nome e valor viram campos ali mesmo; Enter salva, Esc cancela) e **excluir** (confirmação na própria
+linha) aparecem **no hover da linha** (sempre visíveis no celular). Rodapé: **Total** com o valor grande
+em verde. Sem caixinhas: estado vazio amigável com o botão **+ Nova caixinha**.
+
+**Painel lateral "Total guardado"**: o valor grande em verde é a **soma das caixinhas** (só isso);
+abaixo, uma **barra empilhada fina** com a proporção de cada caixinha (cores das caixinhas, 2px de
+espaço entre as fatias; o % aparece ao passar o mouse); embaixo, como informação, *Média guardada por
+mês (base: N meses)* (só com ao menos 1 mês fechado) e, discreta, *Mês em andamento (dezembro/2026),
+entra em 01/01/2027*. Ver [Total guardado e média](#total-guardado-e-média).
+As cores das caixinhas são as da paleta das categorias (tons discretos, sem verde/vermelho puros) e
+seguem a **ordem de criação** — a cor de uma caixinha não muda quando os valores mudam (com mais de 10
+caixinhas a paleta recomeça).
 - **Atualização otimista** em criar, editar e excluir: a tela muda na hora (o total também, porque é
   calculado a partir da lista na tela) e, se a API falhar, volta ao estado anterior e mostra o erro.
 - **Regras** (validadas no servidor): nome de **2 a 30 caracteres**, valor **número ≥ 0**, **no
@@ -866,8 +876,25 @@ Dados: **uma** chamada, `GET /api/caixinhas`, traz as caixinhas e o total guarda
 Objetivos pessoais com checkbox ("quadradinho") e, opcionalmente, um **valor** que
 vira barra de progresso.
 
-**Card compacto** (topo): "Total guardado: R$ X" e "Média guardada por mês: R$ Y (base: N meses)",
-com o link **Ver Porquinho**. O total = **soma das caixinhas** (ver
+**Organização da tela** — o **mesmo esqueleto** de Despesas, Receitas e Porquinho
+(`client/src/components/PaginaLancamentos.jsx`):
+- contêiner de até **1120px**; **cabeçalho** "Metas" + *Quanto falta para cada objetivo* e o botão
+  dourado **+ Nova meta** (sem seletor de mês);
+- **faixa do formulário recolhida** (Título | Valor | Total guardado / Caixinha específica | *Adicionar*
+  ✕): continua aberta depois de adicionar; **Esc** ou ✕ fecha;
+- **lista** à esquerda: **um card por meta**, em coluna, na ordem de sempre (menor valor primeiro;
+  concluídas embaixo). Cada card: ☐ nome à esquerda e "**R$ saldo / R$ alvo**" em mono à direita (no
+  celular, logo acima da barra); "Acompanhando: [caixinha ou Total guardado] **trocar ▾**"; barra de
+  progresso verde; "**N%**" à esquerda e "**previsão: Mar 2027**" à direita ("~" quando aproximada).
+  **Editar** e **excluir** aparecem no hover do card (sempre visíveis no celular);
+- **painel lateral "Resumo"** (340px): **Total guardado** (valor grande, com *Ver Porquinho →*), a
+  **média guardada por mês** e a **Próxima meta a concluir** — a pendente com valor ainda não atingido e
+  **menor valorAlvo** (a mesma escolha do bloco "Meta" do Resumo), com nome, % e barra — e o contador
+  "X de Y concluídas". Só dados que já existem (nenhum campo novo);
+- **sem metas**: mensagem curta e o botão **+ Nova meta** em destaque.
+Em telas mais estreitas que 1024px, uma coluna com o painel em cima da lista.
+
+**Total guardado e média** (no painel): o total = **soma das caixinhas** (ver
 [Total guardado e média](#total-guardado-e-média)); as caixinhas ficam no [Porquinho](#porquinho-porquinho).
 O antigo campo "Saldo inicial guardado" e o botão *Salvar saldo* saíram desta aba.
 - **Média guardada por mês** = **média de (receitas − despesas) por mês fechado**: de outubro/2026 ao mês
@@ -892,17 +919,17 @@ O antigo campo "Saldo inicial guardado" e o botão *Salvar saldo* saíram desta 
   acompanham esta caixinha e voltarão a usar o total guardado."
 - **Meta com valor**: barra de progresso **verde**, "**R$ saldo / R$ valor**" e porcentagem, onde
   **saldo** = o valor da caixinha acompanhada ou o total guardado. Progresso = `min(saldo ÷ valor, 100%)`.
-- **Previsão** (texto pequeno, cor secundária, abaixo da barra): em cada meta **com valor ainda não
-  atingido**, "**No ritmo atual, chega em mar/2027**" (mês abreviado em pt-BR). Conta:
+- **Previsão** (texto pequeno, cor secundária, à direita da porcentagem): em cada meta **com valor ainda
+  não atingido**, "**previsão: Mar 2027**". Conta:
   `faltam = valor − saldo` (ponto de partida: a caixinha da meta ou o total guardado), `meses = ceil(faltam
   ÷ média)` (ritmo: a **mesma** média dos meses fechados de sempre), `previsão = mês atual + meses` (nunca o
   mês atual). Média **zero ou negativa** → "Sem previsão no ritmo atual". **Nenhum mês fechado** ainda →
   sem previsão. Metas já atingidas/concluídas ou sem valor não mostram previsão.
-  **Previsão aproximada**: numa meta ligada a uma caixinha, a previsão aparece como "chega em
-  **~mar/2027 (aproximada)**", porque a média é do painel inteiro, não daquela caixinha.
+  **Previsão aproximada**: numa meta ligada a uma caixinha, a previsão aparece como "previsão:
+  **~Mar 2027**", porque a média é do painel inteiro, não daquela caixinha.
   Cálculo **no servidor**, num lugar só (`server/src/services/metas.js`): cada meta vem da API com
   `acompanhamento = { caixinha, saldoAtual, progresso, previsao }`; a tela só formata o texto
-  (`client/src/lib/previsao.js`).
+  (`client/src/lib/previsao.js` → `textoPrevisaoCurto`, o mesmo do bloco "Meta" do Resumo).
 - **Conclusão automática**: quando o **saldo acompanhado** (caixinha ou total guardado) atinge o valor, a meta é marcada
   como concluída sozinha. Você continua podendo marcar/desmarcar à mão — se
   desmarcar uma meta que já foi concluída automaticamente, ela **não** é remarcada
@@ -915,11 +942,11 @@ O antigo campo "Saldo inicial guardado" e o botão *Salvar saldo* saíram desta 
   **verde** e o texto **riscado em cinza**. A mudança aparece na hora
   (**atualização otimista**) e é sincronizada com a API; se a API falhar, volta ao
   estado anterior e mostra o erro.
-- **Excluir**: ícone de **lixeira** (`DELETE /api/metas/:id`).
-- **Contador** no topo: "X de Y concluídas". **Ordem**: pendentes primeiro; em cada grupo, do **menor para o maior valor** (5 mil, 10 mil, 15 mil, 20 mil…) e, por último, as metas **sem valor** (a mais antiga primeiro). A lista se reorganiza sozinha ao marcar, desmarcar, editar ou adicionar (regra única em `client/src/lib/metas.js`); concluídas
-  embaixo, sob o rótulo "Concluídas". Sem metas, mensagem amigável.
+- **Excluir**: ✕ no hover do card (`DELETE /api/metas/:id`).
+- **Contador** no painel: "X de Y concluídas". **Ordem**: pendentes primeiro; em cada grupo, do **menor para o maior valor** (5 mil, 10 mil, 15 mil, 20 mil…) e, por último, as metas **sem valor** (a mais antiga primeiro). A lista se reorganiza sozinha ao marcar, desmarcar, editar ou adicionar (regra única em `client/src/lib/metas.js`); concluídas
+  embaixo, sob o rótulo "Concluídas".
 
-O checkbox, o lápis e a lixeira têm áreas de toque ≥ 44px; a linha inteira (caixa +
+O checkbox, o lápis e o ✕ têm áreas de toque confortáveis; a linha inteira (caixa +
 texto) é clicável (56px). Valores em fonte mono tabular, tema escuro e responsivo.
 
 **Carregamento robusto**: a tela faz **uma única** chamada (`GET /api/metas`, que já traz o total

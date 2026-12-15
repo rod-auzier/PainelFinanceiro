@@ -5,14 +5,22 @@
  * Nubank" R$ 10.000, "Carteira Binance" R$ 30.000). A soma delas substitui o antigo campo único
  * "Saldo inicial guardado" da aba Metas.
  *
+ * LAYOUT — o MESMO esqueleto de Despesas e Receitas (peças de components/PaginaLancamentos.jsx):
+ *   contêiner único (.container-pagina, até 1120px) → <CabecalhoPagina> ("Porquinho" + subtítulo,
+ *   botão "+ Nova caixinha"; SEM seletor de mês — a página não é mensal) → <FaixaFormulario>
+ *   recolhida (abre pelo botão; continua aberta depois de adicionar; Esc ou ✕ fecha) → <CorpoComPainel>:
+ *   lista (1fr) num <CardLista> ("Caixinhas · N de 20" no topo, uma <CaixinhaItem> por linha, "Total"
+ *   em verde no rodapé) + painel lateral de 340px (<GuardadoCard>). Em telas estreitas, uma coluna com
+ *   o painel em cima da lista.
+ *
  * Responsabilidades:
  *  - carregar, numa chamada só, as caixinhas E o total guardado (GET /api/caixinhas). Na 1ª vez,
  *    o servidor transforma o antigo saldo inicial numa caixinha "Saldo inicial" (o total não muda);
- *  - card "Total guardado" (<GuardadoCard>): total = SOMA DAS CAIXINHAS (só isso; fechar um mês
- *    não muda o total), com a média mensal e o mês em andamento como informação ao lado;
- *  - seção "Caixinhas": barra empilhada com a proporção de cada uma (<BarraCaixinhas>), lista da
- *    maior para a menor (<CaixinhaItem>, 2 colunas no desktop) com editar/excluir, formulário
- *    "Adicionar caixinha" (Enter também adiciona) e estado vazio amigável;
+ *  - painel "Total guardado" (<GuardadoCard>): total = SOMA DAS CAIXINHAS (só isso; fechar um mês
+ *    não muda o total), a barra empilhada com a proporção de cada uma, a média mensal e o mês em
+ *    andamento como informação;
+ *  - lista da maior para a menor (<CaixinhaItem>) com editar/excluir no hover, faixa "+ Nova
+ *    caixinha" (Enter também adiciona) e estado vazio amigável;
  *  - ATUALIZAÇÃO OTIMISTA em criar, editar e excluir: a tela muda na hora e a API sincroniza; se a
  *    API falhar, volta ao estado anterior e mostra o erro. O total é DERIVADO da lista local
  *    (soma das caixinhas — a mesma regra do servidor), então acompanha cada mudança na hora.
@@ -23,8 +31,15 @@ import { useMemo, useState } from 'react';
 import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import GuardadoCard from '../components/GuardadoCard.jsx';
-import BarraCaixinhas from '../components/BarraCaixinhas.jsx';
 import CaixinhaItem from '../components/CaixinhaItem.jsx';
+import {
+  BotoesFaixa,
+  CAMPO_FAIXA,
+  CabecalhoPagina,
+  CardLista,
+  CorpoComPainel,
+  FaixaFormulario,
+} from '../components/PaginaLancamentos.jsx';
 import {
   NOME_CAIXINHA_MAX,
   coresDasCaixinhas,
@@ -33,9 +48,7 @@ import {
   validarCaixinha,
 } from '../lib/caixinhas.js';
 
-const INPUT =
-  'min-h-[44px] w-full rounded border border-border bg-bg px-3 py-2 text-base text-fg ' +
-  'placeholder:text-muted focus:border-accent focus:outline-none';
+const INPUT = CAMPO_FAIXA; // o mesmo campo da faixa de Despesas/Receitas
 
 const mensagemDeErro = (err, padrao) => err.response?.data?.message || padrao;
 
@@ -51,6 +64,7 @@ export default function Porquinho() {
     },
   );
 
+  const [formAberto, setFormAberto] = useState(false); // faixa "+ Nova caixinha" (recolhida por padrão)
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState('');
   const [erroAcao, setErroAcao] = useState('');
@@ -110,111 +124,132 @@ export default function Porquinho() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-lg font-semibold">Porquinho</h1>
-
-      {carregando ? (
-        <p className="text-muted">Carregando…</p>
-      ) : erro ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-negative">
-            {erro}
+  // Lista (card): "Caixinhas · N de 20" no topo, uma linha por caixinha e o "Total" no rodapé.
+  const lista = carregando ? (
+    <p className="text-muted">Carregando…</p>
+  ) : erro ? (
+    <div className="space-y-2">
+      <p role="alert" className="text-negative">
+        {erro}
+      </p>
+      <button
+        type="button"
+        onClick={() => recarregar()}
+        className="min-h-[44px] rounded border border-border bg-surface px-4 text-sm text-fg hover:border-accent hover:text-accent"
+      >
+        Tentar de novo
+      </button>
+    </div>
+  ) : (
+    <CardLista
+      rotulo="Caixinhas"
+      barra={
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-sm font-medium">Caixinhas</h2>
+          <p className="num text-xs text-muted">
+            {caixinhas.length} de {limite}
+          </p>
+        </div>
+      }
+      total={caixinhas.length ? totalCaixinhas : null}
+      tom="positive"
+    >
+      {caixinhas.length === 0 ? (
+        /* Estado vazio amigável */
+        <div className="p-6 text-center">
+          <p className="font-medium">Nenhuma caixinha ainda</p>
+          <p className="mt-1 text-sm text-muted">
+            Cadastre cada lugar onde você guarda dinheiro — uma conta, uma corretora, a carteira — e
+            o total guardado passa a somar todas elas.
           </p>
           <button
             type="button"
-            onClick={() => recarregar()}
-            className="min-h-[44px] rounded border border-border bg-surface px-4 text-sm text-fg hover:border-accent hover:text-accent"
+            onClick={() => setFormAberto(true)}
+            className="mt-4 min-h-[44px] rounded bg-accent px-5 text-sm font-medium text-bg hover:opacity-90"
           >
-            Tentar de novo
+            + Nova caixinha
           </button>
         </div>
       ) : (
-        <>
-          {/* Card principal: total guardado e composição. Se o servidor não conseguiu calcular o
-              total (`guardado: null`), o card não aparece — as caixinhas continuam disponíveis. */}
-          {guardado && <GuardadoCard guardado={guardado} totalCaixinhas={totalCaixinhas} />}
-
-          {/* ---------------- Caixinhas ---------------- */}
-          <section className="space-y-4 rounded border border-border bg-surface p-4 sm:p-5" aria-label="Caixinhas">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-sm font-medium">Caixinhas</h2>
-              <p className="text-xs text-muted">
-                <span className="num">
-                  {caixinhas.length} de {limite}
-                </span>
-              </p>
-            </div>
-
-            {caixinhas.length === 0 ? (
-              /* Estado vazio amigável */
-              <div className="rounded border border-dashed border-border bg-bg p-6 text-center">
-                <p className="font-medium">Nenhuma caixinha ainda</p>
-                <p className="mt-1 text-sm text-muted">
-                  Cadastre cada lugar onde você guarda dinheiro — uma conta, uma corretora, a carteira — e
-                  o total guardado passa a somar todas elas.
-                </p>
-              </div>
-            ) : (
-              <>
-                <BarraCaixinhas caixinhas={ordenadas} cores={cores} total={totalCaixinhas} />
-                {/* Lista da maior para a menor: 1 coluna no celular, 2 no desktop (`lg`). */}
-                <ul className="grid gap-2 lg:grid-cols-2 lg:items-start">
-                  {ordenadas.map((c) => (
-                    <CaixinhaItem
-                      key={c._id}
-                      caixinha={c}
-                      cor={cores.get(c._id)}
-                      onSalvar={salvar}
-                      onExcluir={excluir}
-                      pendente={String(c._id).startsWith('tmp-')} // ainda sem id real
-                    />
-                  ))}
-                </ul>
-              </>
-            )}
-
-            {/* Formulário "Adicionar caixinha" — <form>: Enter em qualquer campo também adiciona. */}
-            <form onSubmit={adicionar} className="space-y-2 border-t border-border pt-4">
-              <p className="text-xs uppercase tracking-wide text-muted">Adicionar caixinha</p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  placeholder="Ex.: Caixinha Nubank"
-                  maxLength={NOME_CAIXINHA_MAX}
-                  aria-label="Nome da caixinha"
-                  className={INPUT}
-                />
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  inputMode="decimal"
-                  value={valor}
-                  onChange={(e) => setValor(e.target.value)}
-                  placeholder="Valor (R$)"
-                  aria-label="Valor da caixinha em reais"
-                  className={`${INPUT} num sm:w-48 sm:shrink-0`}
-                />
-                <button
-                  disabled={noLimite}
-                  className="min-h-[44px] shrink-0 rounded bg-accent px-6 font-medium text-bg hover:opacity-90 disabled:opacity-60"
-                >
-                  Adicionar
-                </button>
-              </div>
-              {noLimite && <p className="text-xs text-muted">Limite de {limite} caixinhas atingido.</p>}
-            </form>
-
-            {erroAcao && (
-              <p role="alert" className="text-sm text-negative">
-                {erroAcao}
-              </p>
-            )}
-          </section>
-        </>
+        /* Da maior para a menor; editar/excluir no hover de cada linha. */
+        <ul className="divide-y divide-border">
+          {ordenadas.map((c) => (
+            <CaixinhaItem
+              key={c._id}
+              caixinha={c}
+              cor={cores.get(c._id)}
+              onSalvar={salvar}
+              onExcluir={excluir}
+              pendente={String(c._id).startsWith('tmp-')} // ainda sem id real
+            />
+          ))}
+        </ul>
       )}
+    </CardLista>
+  );
+
+  return (
+    // CONTÊINER ÚNICO (o mesmo de Despesas/Receitas): cabeçalho, faixa do formulário e corpo.
+    <div className="container-pagina space-y-5">
+      <CabecalhoPagina
+        titulo="Porquinho"
+        subtitulo="Onde seu dinheiro está guardado"
+        rotuloNovo="+ Nova caixinha"
+        formAberto={formAberto}
+        onAlternarForm={() => setFormAberto((v) => !v)}
+      />
+
+      {/* Faixa "+ Nova caixinha": Nome | Valor | Adicionar ✕ numa linha (empilha no celular).
+          <form>: Enter em qualquer campo também adiciona; continua aberta depois de adicionar. */}
+      {formAberto && (
+        <FaixaFormulario
+          rotulo="Nova caixinha"
+          onSubmit={adicionar}
+          onFechar={() => setFormAberto(false)}
+          classeGrade="sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-center"
+        >
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Ex.: Caixinha Nubank"
+            maxLength={NOME_CAIXINHA_MAX}
+            aria-label="Nome da caixinha"
+            className={INPUT}
+            autoFocus
+          />
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            inputMode="decimal"
+            value={valor}
+            onChange={(e) => setValor(e.target.value)}
+            placeholder="Valor (R$)"
+            aria-label="Valor da caixinha em reais"
+            className={`${INPUT} num`}
+          />
+          <BotoesFaixa salvando={false} onFechar={() => setFormAberto(false)} />
+          {noLimite && <p className="text-xs text-muted sm:col-span-full">Limite de {limite} caixinhas atingido.</p>}
+        </FaixaFormulario>
+      )}
+
+      {erroAcao && (
+        <p role="alert" className="text-sm text-negative">
+          {erroAcao}
+        </p>
+      )}
+
+      {/* Corpo: lista (1fr) + painel lateral (340px). Se o servidor não conseguiu calcular o total
+          (`guardado: null`), o painel não aparece — as caixinhas continuam disponíveis. */}
+      <CorpoComPainel
+        rotuloPainel="Total guardado"
+        painel={
+          !carregando &&
+          !erro &&
+          guardado && <GuardadoCard guardado={guardado} totalCaixinhas={totalCaixinhas} caixinhas={ordenadas} cores={cores} />
+        }
+        lista={lista}
+      />
     </div>
   );
 }

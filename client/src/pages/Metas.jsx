@@ -1,8 +1,16 @@
 /**
  * Tela de Metas (rota `/metas`, dentro do <Layout>).
  *
+ * LAYOUT — o MESMO esqueleto de Despesas, Receitas e Porquinho (components/PaginaLancamentos.jsx):
+ *   contêiner único (.container-pagina, até 1120px) → <CabecalhoPagina> ("Metas" + "Quanto falta para
+ *   cada objetivo", botão "+ Nova meta"; sem seletor de mês) → <FaixaFormulario> recolhida (Título |
+ *   Valor | Acompanha | Adicionar ✕; continua aberta depois de adicionar; Esc ou ✕ fecha) →
+ *   <CorpoComPainel>: lista (1fr) com UM CARD POR META, em coluna (<MetaItem>; editar/excluir no
+ *   hover) + painel lateral de 340px (<MetasResumoCard>: total guardado, média e a próxima meta a
+ *   concluir). Em telas estreitas, uma coluna com o painel em cima da lista.
+ *
  * Responsabilidades:
- *  - mostrar, num card COMPACTO no topo, o "Total guardado" e a "Média guardada por mês" (vêm junto
+ *  - mostrar, no painel lateral, o "Total guardado" e a "Média guardada por mês" (vêm junto
  *    de GET /api/metas), com o link "Ver Porquinho". O total = SOMA DAS CAIXINHAS (calculado
  *    no servidor, services/guardado.js); é o ponto de partida do progresso e da previsão das metas.
  *    As caixinhas ficam na aba Porquinho
@@ -25,7 +33,7 @@
  *  - PREVISÃO: abaixo da barra de cada meta com valor ainda não atingido, "No ritmo atual, chega em
  *    mar/2027" (ou "Sem previsão no ritmo atual" se a média mensal guardada é ≤ 0); sem mês
  *    fechado não mostra nada. Cálculo em lib/previsao.js, com a média que a API devolve;
- *  - mensagem amigável quando não há metas.
+ *  - mensagem amigável quando não há metas, com o botão "+ Nova meta" em destaque.
  *
  *  - META VINCULADA A CAIXINHA: cada meta acompanha o TOTAL GUARDADO (padrão; todas as antigas) ou uma
  *    CAIXINHA específica (`caixinhaId`). O servidor devolve em cada meta o `acompanhamento` pronto (saldo,
@@ -37,19 +45,23 @@
  * Cores/tipografia: tokens do tema (ver `src/index.css`).
  */
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
-import Money from '../components/Money.jsx';
 import MetaItem from '../components/MetaItem.jsx';
+import MetasResumoCard from '../components/MetasResumoCard.jsx';
+import {
+  BotoesFaixa,
+  CAMPO_FAIXA,
+  CabecalhoPagina,
+  CorpoComPainel,
+  FaixaFormulario,
+} from '../components/PaginaLancamentos.jsx';
 import SeletorAcompanhamento from '../components/SeletorAcompanhamento.jsx';
 import { ordenarMetas } from '../lib/metas.js';
 import { coresDasCaixinhas } from '../lib/caixinhas.js';
 
 // 16px (`text-base`) evita o zoom automático do iOS; 44px = área de toque.
-const INPUT =
-  'min-h-[44px] w-full rounded border border-border bg-surface px-3 py-2 text-base text-fg ' +
-  'placeholder:text-muted focus:border-accent focus:outline-none';
+const INPUT = CAMPO_FAIXA; // o mesmo campo da faixa de Despesas/Receitas/Porquinho
 
 const TITULO_MAX = 200; // mesmo limite do backend (models/Meta.js)
 
@@ -57,6 +69,7 @@ const mensagemDeErro = (err, padrao) => err.response?.data?.message || padrao;
 
 export default function Metas() {
   const [guardado, setGuardado] = useState(null); // { totalCaixinhas, saldoAcumulado, total, mesesFechados, mediaMensal, emAndamento }
+  const [formAberto, setFormAberto] = useState(false); // faixa "+ Nova meta" (recolhida por padrão)
   const [titulo, setTitulo] = useState('');
   const [valor, setValor] = useState('');
   const [vinculo, setVinculo] = useState(''); // nova meta: '' = total guardado; senão id da caixinha
@@ -185,86 +198,96 @@ export default function Metas() {
     />
   );
 
-  return (
-    <div className="space-y-6">
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 className="text-lg font-semibold">Metas</h1>
+  // Lista: um card por meta, em coluna — pendentes (menor valor primeiro) e, embaixo, as concluídas.
+  const lista = carregando ? (
+    <p className="text-muted">Carregando…</p>
+  ) : erro ? (
+    <div className="space-y-2">
+      <p role="alert" className="text-negative">
+        {erro}
+      </p>
+      <button
+        type="button"
+        onClick={() => recarregar()}
+        className="min-h-[44px] rounded border border-border bg-surface px-4 text-sm text-fg hover:border-accent hover:text-accent"
+      >
+        Tentar de novo
+      </button>
+    </div>
+  ) : metas.length === 0 ? (
+    /* Estado vazio: mensagem curta + "+ Nova meta" em destaque. */
+    <div className="rounded border border-border bg-surface p-6 text-center">
+      <p className="font-medium">Nenhuma meta por aqui ainda</p>
+      <p className="mt-1 text-sm text-muted">Com um valor, a meta ganha barra de progresso e previsão.</p>
+      <button
+        type="button"
+        onClick={() => setFormAberto(true)}
+        className="mt-4 min-h-[44px] rounded bg-accent px-5 text-sm font-medium text-bg hover:opacity-90"
+      >
+        + Nova meta
+      </button>
+    </div>
+  ) : (
+    <div className="space-y-5">
+      {pendentes.length > 0 && <ul className="space-y-2">{pendentes.map(renderItem)}</ul>}
 
-        {/* Contador "X de Y concluídas" (só quando há metas). */}
-        {metas.length > 0 && (
-          <p className="text-sm text-muted" aria-live="polite">
-            <span className="num text-fg">{concluidas.length}</span> de{' '}
-            <span className="num text-fg">{metas.length}</span> concluídas
-          </p>
-        )}
-      </div>
-
-      {/* Card COMPACTO do total guardado (base das barras de progresso e da previsão). A composição
-          completa e as caixinhas ficam no Porquinho. Some se a carga falhou. */}
-      {guardado && (
-        <section
-          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded border border-border bg-surface p-4"
-          aria-label="Total guardado"
-        >
-          <div className="space-y-1 text-sm">
-            <p>
-              <span className="text-muted">Total guardado: </span>
-              <Money value={guardado.total} tone="auto" className="text-base font-semibold" />
-            </p>
-            {/* Média: só existe com ao menos 1 mês fechado. */}
-            {guardado.mediaMensal != null && guardado.mesesFechados > 0 && (
-              <p className="text-muted">
-                Média guardada por mês: <Money value={guardado.mediaMensal} tone="auto" />{' '}
-                <span className="text-xs">
-                  (base: {guardado.mesesFechados} {guardado.mesesFechados === 1 ? 'mês' : 'meses'})
-                </span>
-              </p>
-            )}
-          </div>
-          <Link
-            to="/porquinho"
-            className="flex min-h-[44px] items-center text-sm font-medium text-accent hover:opacity-80"
-          >
-            Ver Porquinho →
-          </Link>
+      {/* Concluídas ficam embaixo, sob um rótulo discreto. */}
+      {concluidas.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-xs uppercase tracking-wide text-muted">Concluídas</h2>
+          <ul className="space-y-2">{concluidas.map(renderItem)}</ul>
         </section>
       )}
+    </div>
+  );
 
-      {/* Título + valor opcional + botão. Enter dentro de um input envia o <form>. */}
-      <form onSubmit={adicionar} className="space-y-3">
-       <div className="flex flex-col gap-3 sm:flex-row">
-        <input
-          value={titulo}
-          onChange={(e) => setTitulo(e.target.value)}
-          placeholder="Escreva uma meta…"
-          maxLength={TITULO_MAX}
-          aria-label="Nova meta"
-          className={INPUT}
-        />
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          inputMode="decimal"
-          value={valor}
-          onChange={(e) => setValor(e.target.value)}
-          placeholder="Valor (R$)"
-          aria-label="Valor da meta em reais (opcional)"
-          className={`${INPUT} num sm:w-56 sm:shrink-0`}
-        />
-        <button
-          disabled={adicionando || !titulo.trim()}
-          className="min-h-[44px] shrink-0 rounded bg-accent px-5 font-medium text-bg hover:opacity-90 disabled:opacity-60"
+  return (
+    // CONTÊINER ÚNICO (o mesmo de Despesas/Receitas/Porquinho): cabeçalho, faixa do formulário e corpo.
+    <div className="container-pagina space-y-5">
+      <CabecalhoPagina
+        titulo="Metas"
+        subtitulo="Quanto falta para cada objetivo"
+        rotuloNovo="+ Nova meta"
+        formAberto={formAberto}
+        onAlternarForm={() => setFormAberto((v) => !v)}
+      />
+
+      {/* Faixa "+ Nova meta": Título | Valor (opcional) | Acompanha | Adicionar ✕ — uma linha nas telas
+          largas, empilhada no celular. Enter dentro de um input envia o <form>. */}
+      {formAberto && (
+        <FaixaFormulario
+          rotulo="Nova meta"
+          onSubmit={adicionar}
+          onFechar={() => setFormAberto(false)}
+          classeGrade="sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,0.7fr)_minmax(0,1.3fr)_auto] xl:items-start"
         >
-          {adicionando ? 'Adicionando…' : 'Adicionar'}
-        </button>
-       </div>
-        {/* O que a nova meta acompanha (padrão: total guardado). Só faz diferença em meta com valor. */}
-        <div className="flex flex-col gap-1 sm:max-w-md">
-          <span className="text-xs text-muted">Acompanha</span>
-          <SeletorAcompanhamento valor={vinculo} onChange={setVinculo} caixinhas={caixinhas} cores={cores} />
-        </div>
-      </form>
+          <input
+            value={titulo}
+            onChange={(e) => setTitulo(e.target.value)}
+            placeholder="Escreva uma meta…"
+            maxLength={TITULO_MAX}
+            aria-label="Nova meta"
+            className={INPUT}
+            autoFocus
+          />
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            inputMode="decimal"
+            value={valor}
+            onChange={(e) => setValor(e.target.value)}
+            placeholder="Valor (R$)"
+            aria-label="Valor da meta em reais (opcional)"
+            className={`${INPUT} num`}
+          />
+          {/* O que a nova meta acompanha (padrão: total guardado). Só faz diferença em meta com valor. */}
+          <div className="sm:col-span-2 xl:col-span-1">
+            <SeletorAcompanhamento valor={vinculo} onChange={setVinculo} caixinhas={caixinhas} cores={cores} />
+          </div>
+          <BotoesFaixa salvando={adicionando} onFechar={() => setFormAberto(false)} className="sm:col-span-2 xl:col-span-1" />
+        </FaixaFormulario>
+      )}
 
       {erroAcao && (
         <p role="alert" className="text-sm text-negative">
@@ -272,47 +295,12 @@ export default function Metas() {
         </p>
       )}
 
-      {carregando ? (
-        <p className="text-muted">Carregando…</p>
-      ) : erro ? (
-        <div className="space-y-2">
-          <p role="alert" className="text-negative">
-            {erro}
-          </p>
-          <button
-            type="button"
-            onClick={() => recarregar()}
-            className="min-h-[44px] rounded border border-border bg-surface px-4 text-sm text-fg hover:border-accent hover:text-accent"
-          >
-            Tentar de novo
-          </button>
-        </div>
-      ) : metas.length === 0 ? (
-        /* Estado vazio amigável */
-        <div className="rounded border border-border bg-surface p-6 text-center">
-          <p className="font-medium">Nenhuma meta por aqui ainda</p>
-          <p className="mt-1 text-sm text-muted">
-            Escreva sua primeira meta acima — com um valor, ela ganha barra de progresso — e
-            marque o quadradinho quando concluir.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {/* Em telas largas (`xl`, 1280px+) as metas ficam em 2 colunas (a ordem segue linha a linha);
-              abaixo disso, uma coluna. `items-start`: cada meta mantém a própria altura. */}
-          {pendentes.length > 0 && (
-            <ul className="grid gap-2 xl:grid-cols-2 xl:items-start">{pendentes.map(renderItem)}</ul>
-          )}
-
-          {/* Concluídas ficam embaixo, sob um rótulo discreto. */}
-          {concluidas.length > 0 && (
-            <section>
-              <h2 className="mb-2 text-xs uppercase tracking-wide text-muted">Concluídas</h2>
-              <ul className="grid gap-2 xl:grid-cols-2 xl:items-start">{concluidas.map(renderItem)}</ul>
-            </section>
-          )}
-        </div>
-      )}
+      {/* Corpo: lista (1fr) + painel lateral "Resumo" (340px). */}
+      <CorpoComPainel
+        rotuloPainel="Resumo das metas"
+        painel={!carregando && !erro && <MetasResumoCard guardado={guardado} metas={metas} concluidas={concluidas.length} />}
+        lista={lista}
+      />
     </div>
   );
 }
