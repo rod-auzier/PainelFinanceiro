@@ -84,7 +84,7 @@ Finanças/
 │       │   ├── previsao.js     # TEXTO da previsão das metas ("…chega em mar/2027", "~" se aproximada); a conta é no servidor
 │       ├── hooks/
 │       │   ├── useRecurso.js   # hook genérico de carregamento de lista da API
-│       │   ├── useMesSelecionado.js # mês escolhido no seletor (guardado no sessionStorage)
+│       │   ├── useMesSelecionado.js # mês escolhido no seletor (compartilhado — MesSelecionadoContext)
 │       │   ├── useContagem.js  # números que "contam" até o valor (~600ms; desligado com reduced-motion)
 │       │   └── useTransicaoMes.js # troca de mês suave (fade + 8px) sem a página mudar de altura
 │       ├── services/
@@ -92,6 +92,7 @@ Finanças/
 │       ├── context/
 │       │   ├── AuthContext.jsx # Estado de auth (login/register/logout, localStorage)
 │       │   ├── CategoriasContext.jsx # categorias PERSONALIZADAS do usuário (lista, nome→cor, criar/editar/excluir)
+│       │   ├── MesSelecionadoContext.jsx # mês selecionado ÚNICO (Resumo, Receitas, Despesas e a pílula do menu)
 │       │   ├── AvisosContext.jsx # avisos com "Desfazer" (um por vez) e a exclusão ADIADA até o aviso sumir
 │       │   └── PendentesContext.jsx # número "N a pagar" do menu (API + atualização na hora pela tela de Despesas)
 │       ├── components/
@@ -426,12 +427,20 @@ e borda direita. De cima para baixo:
   ícone de **Receitas verde** e de **Despesas vermelho**. **Ativo** (rota atual, `aria-current="page"`):
   quadradinho **dourado** com ícone escuro, texto dourado claro, fundo com degradê dourado suave e borda
   interna fina. Hover clareia o fundo (150ms); foco por teclado mostra o anel dourado.
-- **Aviso "N a pagar"** (pílula em Despesas): quantas despesas do **mês atual** (fuso America/Fortaleza)
-  ainda **não estão pagas**, contando também cada linha calculada "Outras compras no cartão" cuja fatura
-  não foi marcada como paga. Com N = 0 a pílula some. Vem de `GET /api/despesas/pendentes` (leitura leve,
-  só do usuário logado, mesmas regras de "paga" da tela de Despesas) e, com a tela de Despesas aberta no
-  mês atual, muda **na hora** ao marcar/desmarcar "paga", "fatura paga", em lote, ao excluir ou ao
-  desfazer (`context/PendentesContext.jsx`). No celular vira um **pontinho dourado** (sem número).
+- **Aviso "N a pagar"** (pílula em Despesas): quantas despesas do **mês selecionado** no seletor ainda
+  **não estão pagas**, contando também cada linha calculada "Outras compras no cartão" cuja fatura não
+  foi marcada como paga. Meses fechados também mostram a contagem; com N = 0 a pílula some. A dica e o
+  leitor de tela dizem o mês ("1 despesa a pagar em novembro de 2026").
+  - Vem de `GET /api/despesas/pendentes?mes=AAAA-MM` (leitura leve, só do usuário logado, mesmas regras de
+    "paga" e das linhas calculadas da tela de Despesas), relida quando o mês muda, ao trocar de página e
+    depois de cada gravação em Despesas (paga, fatura paga, lote, criar, editar, excluir).
+  - **Otimista**: com Despesas aberta, o número muda **na hora** pela lista na tela (marcar "paga" já
+    diminui); se o servidor falhar, a lista volta e o número também (`context/PendentesContext.jsx`).
+  - No celular vira um **pontinho dourado** em Despesas (sem número), com a mesma regra.
+- **Mês compartilhado** (`context/MesSelecionadoContext.jsx`): Resumo, Receitas, Despesas e a pílula usam
+  o **mesmo mês selecionado**. Trocar de página mantém o mês; em Porquinho e Metas (sem mês) a pílula usa o
+  último mês escolhido. Ao **recarregar**, volta ao mês atual (fica só em memória). Sempre entre
+  outubro/2026 (`MES_INICIAL`) e o mês atual (fuso America/Fortaleza).
 - **Usuário** (rodapé): avatar com a inicial, nome completo e **Sair**. O nome leva ao Perfil; "Sair" sai
   da conta (alvos separados).
 
@@ -1190,7 +1199,7 @@ todas as queries de receita/despesa filtram por esse `userId`.
 | PUT    | `/api/receitas/:id`   | sim  | `{ fonte, valor, descricao?, recorrente? }`        | `200 { receita, propagadas, fixosPorMes }` (fixa: fonte/descrição/recorrente vão para os meses seguintes; o valor não) · `400` · `404` |
 | DELETE | `/api/receitas/:id`   | sim  | query `?escopo=seguintes` (opcional, só fixa)      | `200 { removidas }` (padrão: só esta; `seguintes`: também as cópias fixas dos meses seguintes) · `400` · `404` |
 | GET    | `/api/despesas`       | sim  | query `?mes=AAAA-MM` (opcional)                    | `200 { despesas: [...], fixosGerados, cartoes?, linhasVirtuais? }` (do mês; abrir o mês gera os fixos; sem `mes`, de out/2026 em diante). Com `mes`: `cartoes` = situação de cada cartão (`{ cartoes: [{ cartao, fatura, detalhado, naoDetalhado, totalCartao, excedeu }], naoDetalhado, excedeu }`) e `linhasVirtuais` = as linhas calculadas "Outras compras no cartão (nome)". Abrir a tela aplica a transição do cartão padrão (1 vez) e o ajuste único dos fixos (`fixosAjustados` = quantos foram ajustados) |
-| GET    | `/api/despesas/pendentes` | sim | — | `200 { quantidade, mes }` — despesas do **mês atual** (America/Fortaleza) não pagas + linhas calculadas de cartão com fatura não paga (aviso "N a pagar" do menu). Só leitura: não gera fixos |
+| GET    | `/api/despesas/pendentes` | sim | query `?mes=AAAA-MM` (opcional; padrão: mês atual) | `200 { quantidade, mes }` · `400` (mês inválido) — despesas do mês não pagas + linhas calculadas de cartão com fatura não paga (aviso "N a pagar" do menu). Só leitura: não gera fixos |
 | POST   | `/api/despesas`       | sim  | `{ descricao, valor, categoria?, recorrente?, cartaoId?, mes? }` (`cartaoId`: cartão do usuário ou `null`) | `201 { despesa, fixosPorMes }` (fixa: cópias criadas nos meses seguintes até o atual) · `400` |
 | PUT    | `/api/despesas/:id`   | sim  | `{ descricao, valor, categoria?, recorrente?, cartaoId? }` | `200 { despesa, propagadas, fixosPorMes }` (fixa: descrição/categoria/cartão/recorrente vão para os meses seguintes; valor e paga não) · `400` · `404` (não altera `paga`) |
 | PATCH  | `/api/despesas/:id`   | sim  | `{ paga: boolean }`                                | `200 { despesa }` · `400` · `404`                    |

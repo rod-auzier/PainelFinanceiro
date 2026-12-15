@@ -1,23 +1,27 @@
 /**
- * PendentesContext — o número do aviso "N a pagar" do menu (pílula na sidebar, pontinho na barra de
- * baixo do celular): quantas despesas do MÊS ATUAL (fuso America/Fortaleza) ainda não estão pagas,
- * contando as linhas calculadas "Outras compras no cartão" cuja fatura não foi marcada como paga.
+ * PendentesContext — o número do aviso "N a pagar" do menu (pílula na barra lateral, pontinho na barra
+ * de baixo do celular): quantas despesas do MÊS SELECIONADO (context/MesSelecionadoContext.jsx) ainda
+ * não estão pagas, contando as linhas calculadas "Outras compras no cartão" cuja fatura não está paga.
+ * Meses fechados também contam (ex.: novembro com 1 pendente mostra "1 a pagar").
  *
  * De onde vem o número:
- *  1. GET /api/despesas/pendentes (leitura leve, só do usuário logado) ao entrar na área logada, ao
- *     trocar de página (com um pequeno atraso, para uma exclusão adiada já ter sido enviada) e ao voltar
- *     para a aba;
- *  2. NA HORA, pela própria tela de Despesas: quando ela está mostrando o mês atual, informa a contagem
- *     da lista que tem na tela (`informarDoMes`) a cada marcar/desmarcar "paga", "fatura paga", lote,
- *     exclusão ou Desfazer — sem esperar o servidor nem recarregar nada.
+ *  1. GET /api/despesas/pendentes?mes=… (leitura leve, só do usuário logado) — sempre que o mês
+ *     selecionado muda, ao trocar de página (com um pequeno atraso, para uma exclusão adiada já ter
+ *     saído), ao voltar para a aba e quando a tela de Despesas avisa que salvou algo (`atualizar()`:
+ *     paga/despaga, fatura paga, lote, criar, editar, excluir);
+ *  2. NA HORA (otimista), pela própria tela de Despesas: a cada mudança na lista ela informa a contagem
+ *     que tem na tela (`informarDoMes`). Ao marcar "paga" o número cai imediatamente; se o servidor
+ *     falhar, a tela desfaz a mudança na lista e o número volta junto.
+ * Respostas atrasadas são descartadas: de outro mês, ou de uma leitura que começou antes da última
+ * mudança otimista (para não "voltar" um número velho por cima do novo).
  * Falha ao buscar: mantém o último número (o menu nunca mostra erro por causa disso).
  *
- * API (usePendentes()): { quantidade: number, informarDoMes(mes, itens), atualizar() }
+ * API (usePendentes()): { quantidade, mes, informarDoMes(mes, itens), atualizar() }
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
-import { mesAtual } from '../lib/mes.js';
+import { useMesSelecionado } from '../hooks/useMesSelecionado.js';
 
 const PendentesContext = createContext(null);
 
@@ -28,25 +32,45 @@ const ATRASO_RELEITURA = 800;
 export const contarNaoPagas = (itens) => itens.filter((d) => !d.paga).length;
 
 export function PendentesProvider({ children }) {
+  const [mes] = useMesSelecionado();
   const [quantidade, setQuantidade] = useState(0);
+  const mesRef = useRef(mes);
+  mesRef.current = mes;
+  const versao = useRef(0); // sobe a cada número otimista; leituras mais antigas são ignoradas
 
   const atualizar = useCallback(async () => {
+    const pedido = { mes: mesRef.current, versao: versao.current };
     try {
-      const { data } = await api.get('/despesas/pendentes');
-      setQuantidade(Number(data.quantidade) || 0);
+      const { data } = await api.get('/despesas/pendentes', { params: { mes: pedido.mes } });
+      // Só aplica se ainda é o mesmo mês e nada mudou na tela desde que a leitura começou.
+      if (pedido.mes === mesRef.current && pedido.versao === versao.current) {
+        setQuantidade(Number(data.quantidade) || 0);
+      }
     } catch {
       /* mantém o último número */
     }
   }, []);
 
-  /** A tela de Despesas informa a contagem da lista — só vale se ela estiver no mês atual. */
-  const informarDoMes = useCallback((mes, itens) => {
-    if (mes === mesAtual()) setQuantidade(contarNaoPagas(itens));
+  /** A tela de Despesas informa a contagem da lista na tela (otimista) — só vale para o mês selecionado. */
+  const informarDoMes = useCallback((mesDaLista, itens) => {
+    if (mesDaLista !== mesRef.current) return;
+    versao.current += 1;
+    setQuantidade(contarNaoPagas(itens));
   }, []);
 
-  // Releitura ao trocar de página (e na entrada).
-  const { pathname } = useLocation();
+  // Mês selecionado mudou: lê na hora.
   useEffect(() => {
+    atualizar();
+  }, [mes, atualizar]);
+
+  // Trocou de página: relê com um pequeno atraso.
+  const { pathname } = useLocation();
+  const primeiraPagina = useRef(true);
+  useEffect(() => {
+    if (primeiraPagina.current) {
+      primeiraPagina.current = false; // a leitura inicial já veio do efeito do mês
+      return undefined;
+    }
     const id = setTimeout(atualizar, ATRASO_RELEITURA);
     return () => clearTimeout(id);
   }, [pathname, atualizar]);
@@ -58,7 +82,7 @@ export function PendentesProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', aoVoltar);
   }, [atualizar]);
 
-  const valor = useMemo(() => ({ quantidade, informarDoMes, atualizar }), [quantidade, informarDoMes, atualizar]);
+  const valor = useMemo(() => ({ quantidade, mes, informarDoMes, atualizar }), [quantidade, mes, informarDoMes, atualizar]);
   return <PendentesContext.Provider value={valor}>{children}</PendentesContext.Provider>;
 }
 

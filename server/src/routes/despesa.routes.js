@@ -3,7 +3,7 @@
  * TODAS exigem autenticação (`router.use(authRequired)`).
  *
  *   GET    /api/despesas       -> listarDespesas  (abrir um mês gera os fixos automaticamente)
- *   GET    /api/despesas/pendentes -> contarPendentes ("N a pagar" do menu: mês atual, só leitura)
+ *   GET    /api/despesas/pendentes -> contarPendentes ("N a pagar" do menu: ?mes=AAAA-MM ou o atual; só leitura)
  *   POST   /api/despesas       -> criarDespesa
  *   PUT    /api/despesas/:id   -> atualizarDespesa  (não altera o status `paga`)
  *   PATCH  /api/despesas/pagas -> marcarTodasPagas  (pagar/despagar em lote: mês todo ou um cartão; Desfazer)

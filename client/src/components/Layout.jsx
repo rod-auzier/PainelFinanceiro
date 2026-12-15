@@ -13,8 +13,8 @@
  *           ativo  → quadradinho DOURADO com ícone escuro, texto dourado claro, fundo com degradê
  *                    dourado suave e borda interna de 1px; `aria-current="page"` (o NavLink já põe);
  *           hover  → fundo um pouco mais claro (150ms). Foco por teclado: anel dourado (index.css);
- *       • em Despesas, a pílula "N a pagar" (despesas do MÊS ATUAL não pagas — context/PendentesContext.jsx);
- *         com N = 0 não aparece;
+ *       • em Despesas, a pílula "N a pagar" (despesas do MÊS SELECIONADO não pagas — o mesmo mês do
+ *         seletor, compartilhado entre as páginas; context/PendentesContext.jsx); com N = 0 não aparece;
  *       • rodapé: o usuário numa linha simples (avatar com a inicial, nome completo e "Sair"). O nome leva
  *         ao Perfil; "Sair" sai da conta — dois alvos de clique separados.
  *  - <  md (mobile): a barra lateral some. Entram uma barra fina no topo (título + avatar com menu
@@ -33,6 +33,8 @@ import MenuUsuario from './MenuUsuario.jsx';
 import { CategoriasProvider } from '../context/CategoriasContext.jsx';
 import { AvisosProvider } from '../context/AvisosContext.jsx';
 import { PendentesProvider, usePendentes } from '../context/PendentesContext.jsx';
+import { MesSelecionadoProvider } from '../context/MesSelecionadoContext.jsx';
+import { rotuloMes } from '../lib/mes.js';
 import { inicialDoUsuario, nomeExibido } from '../lib/usuario.js';
 
 // Grupos do menu (sidebar). A barra de baixo do celular usa os mesmos itens, na mesma ordem
@@ -55,6 +57,9 @@ const GRUPOS = [
   },
 ];
 const NAV = GRUPOS.flatMap((g) => g.itens);
+
+/** Texto completo do aviso, para leitor de tela e dica: "1 despesa a pagar em novembro de 2026". */
+const textoPendentes = (n, mes) => `${n} ${n === 1 ? 'despesa' : 'despesas'} a pagar em ${rotuloMes(mes).toLowerCase()}`;
 
 // Tons do menu que não são variáveis do tema (derivados do Grafite, só da navegação):
 //   #171c22 quadradinho normal · #8b97a2 texto/ícone normal · #151a20 hover da linha ·
@@ -90,7 +95,7 @@ function QuadroIcone({ item, ativo, tamanho = 30, icone = 17 }) {
 
 /** Barra lateral do desktop: marca, grupos do menu e o usuário embaixo. */
 function BarraLateral({ user, onSair }) {
-  const { quantidade } = usePendentes();
+  const { quantidade, mes } = usePendentes(); // do MÊS SELECIONADO (context/MesSelecionadoContext.jsx)
   return (
     <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-[248px] md:flex-col md:border-r md:border-border md:bg-surface">
       {/* ---------- Marca ---------- */}
@@ -125,10 +130,15 @@ function BarraLateral({ user, onSair }) {
                     <>
                       <QuadroIcone item={item} ativo={isActive} />
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {/* Pílula "N a pagar" (só em Despesas, só com N > 0). */}
+                      {/* Pílula "N a pagar" do mês selecionado (só em Despesas, só com N > 0). O texto
+                          curto fica visível; o leitor de tela e a dica dizem o mês. */}
                       {item.pendentes && quantidade > 0 && (
-                        <span className="shrink-0 rounded-full bg-[#D4A24C22] px-2 py-0.5 text-[11px] font-medium text-accent">
-                          {quantidade} a pagar
+                        <span
+                          title={textoPendentes(quantidade, mes)}
+                          className="shrink-0 rounded-full bg-[#D4A24C22] px-2 py-0.5 text-[11px] font-medium text-accent"
+                        >
+                          <span aria-hidden="true">{quantidade} a pagar</span>
+                          <span className="sr-only">{textoPendentes(quantidade, mes)}</span>
                         </span>
                       )}
                     </>
@@ -173,7 +183,7 @@ function BarraLateral({ user, onSair }) {
 
 /** Barra de baixo do celular: as 5 telas, mesmo estilo de cores; pontinho em Despesas se N > 0. */
 function BarraInferior() {
-  const { quantidade } = usePendentes();
+  const { quantidade, mes } = usePendentes(); // mesmo número da pílula (mês selecionado)
   return (
     <nav
       aria-label="Menu principal"
@@ -196,7 +206,7 @@ function BarraInferior() {
                   <>
                     {/* Pontinho dourado (sem número); o texto fica para o leitor de tela. */}
                     <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
-                    <span className="sr-only">({quantidade} a pagar)</span>
+                    <span className="sr-only">({textoPendentes(quantidade, mes)})</span>
                   </>
                 )}
               </span>
@@ -218,36 +228,40 @@ export default function Layout() {
   return (
     // Contador "a pagar" do menu (context/PendentesContext.jsx) — por fora de tudo: a sidebar, a
     // barra de baixo e a tela de Despesas (que o atualiza na hora) leem o mesmo número.
-    <PendentesProvider>
-      <div className="min-h-screen md:flex">
-        <BarraLateral user={user} onSair={logout} />
+    // Mês selecionado COMPARTILHADO (Resumo, Receitas, Despesas e a pílula) — por fora do contador,
+    // que depende dele.
+    <MesSelecionadoProvider>
+      <PendentesProvider>
+        <div className="min-h-screen md:flex">
+          <BarraLateral user={user} onSair={logout} />
 
-        {/* ===================== TOP BAR — só em < md ===================== */}
-        <header className="flex items-center justify-between border-b border-border bg-surface px-4 md:hidden">
-          <span className="font-semibold tracking-tight">Painel Financeiro</span>
-          {/* Avatar com menu (Perfil / Sair): mantém a barra inferior só com as 5 telas. */}
-          <MenuUsuario user={user} onSair={logout} />
-        </header>
+          {/* ===================== TOP BAR — só em < md ===================== */}
+          <header className="flex items-center justify-between border-b border-border bg-surface px-4 md:hidden">
+            <span className="font-semibold tracking-tight">Painel Financeiro</span>
+            {/* Avatar com menu (Perfil / Sair): mantém a barra inferior só com as 5 telas. */}
+            <MenuUsuario user={user} onSair={logout} />
+          </header>
 
-        {/* ===================== CONTEÚDO ===================== */}
-        {/* `md:ml-[248px]`: começa depois da barra lateral. Dentro, as páginas usam o contêiner
-            centralizado `.container-pagina` (até 1120px), que continua centrado no espaço que sobra.
-            Padding lateral: 16/24px no celular, 32px (`md`) e 40px (`lg`). `min-w-0` deixa o <main>
-            encolher dentro do flex (sem rolagem horizontal). */}
-        <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:ml-[248px] md:px-8 md:pb-8 lg:px-10">
-          <div className="mx-auto max-w-[1400px]">
-            {/* Categorias personalizadas do usuário, compartilhadas por todas as telas logadas. */}
-            {/* Avisos com "Desfazer" (um por vez, fixos no canto de baixo) — context/AvisosContext.jsx. */}
-            <CategoriasProvider>
-              <AvisosProvider>
-                <Outlet />
-              </AvisosProvider>
-            </CategoriasProvider>
-          </div>
-        </main>
+          {/* ===================== CONTEÚDO ===================== */}
+          {/* `md:ml-[248px]`: começa depois da barra lateral. Dentro, as páginas usam o contêiner
+              centralizado `.container-pagina` (até 1120px), que continua centrado no espaço que sobra.
+              Padding lateral: 16/24px no celular, 32px (`md`) e 40px (`lg`). `min-w-0` deixa o <main>
+              encolher dentro do flex (sem rolagem horizontal). */}
+          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:ml-[248px] md:px-8 md:pb-8 lg:px-10">
+            <div className="mx-auto max-w-[1400px]">
+              {/* Categorias personalizadas do usuário, compartilhadas por todas as telas logadas. */}
+              {/* Avisos com "Desfazer" (um por vez, fixos no canto de baixo) — context/AvisosContext.jsx. */}
+              <CategoriasProvider>
+                <AvisosProvider>
+                  <Outlet />
+                </AvisosProvider>
+              </CategoriasProvider>
+            </div>
+          </main>
 
-        <BarraInferior />
-      </div>
-    </PendentesProvider>
+          <BarraInferior />
+        </div>
+      </PendentesProvider>
+    </MesSelecionadoProvider>
   );
 }

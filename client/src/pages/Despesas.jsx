@@ -127,7 +127,9 @@ export default function Despesas() {
 
   // Aviso "N a pagar" do menu: no mês atual, a contagem sai da própria lista, então muda NA HORA ao
   // marcar/desmarcar paga, fatura paga, lote, exclusão ou Desfazer (context/PendentesContext.jsx).
-  const { informarDoMes } = usePendentes();
+  // `atualizarPendentes`: relê o número no servidor depois de cada gravação concluída (paga, fatura,
+  // lote, criar, editar, excluir) — a contagem otimista acima já mudou na hora.
+  const { informarDoMes, atualizar: atualizarPendentes } = usePendentes();
   useEffect(() => {
     if (!carregando && !erro) informarDoMes(mes, [...despesas, ...linhasVirtuais]);
   }, [mes, carregando, erro, despesas, linhasVirtuais, informarDoMes]);
@@ -222,6 +224,7 @@ export default function Despesas() {
     }
     try {
       await api.patch(`/despesas/${despesa._id}`, { paga: nova });
+      atualizarPendentes();
     } catch {
       setDespesas((lista) => lista.map((d) => (d._id === despesa._id ? { ...d, paga: !nova } : d)));
       avisarErro({ mensagem: 'Não foi possível salvar o pagamento.', tentarDeNovo: () => alternarPaga(despesa, { silencioso: true }) });
@@ -263,6 +266,7 @@ export default function Despesas() {
     }
     try {
       await api.patch('/despesas/pagas', { mes, cartaoId: linha.cartaoId, paga: nova, ids: [] });
+      atualizarPendentes();
     } catch {
       aplicarLote({ ids: [], paga: !nova, faturas: [{ cartaoId: linha.cartaoId, paga: !nova }] });
       avisarErro({ mensagem: 'Não foi possível salvar o pagamento da fatura.', tentarDeNovo: () => alternarCalculada(linha, { silencioso: true }) });
@@ -280,6 +284,7 @@ export default function Despesas() {
       const { data } = await api.patch('/despesas/pagas', { mes, paga, ...(cartao ? { cartaoId: cartao._id } : {}) });
       const faturas = data.faturas ?? []; // faturas tocadas: { _id, cartaoId, pagaAntes, paga }
       aplicarLote({ ids: data.ids, paga, faturas });
+      setTimeout(atualizarPendentes, 0); // depois da lista nova chegar à pílula (otimista)
 
       // "N itens marcados como pagos": despesas alteradas + linhas calculadas que mudaram de estado.
       const comCalculada = new Set(linhasVirtuais.map((l) => String(l.cartaoId)));
@@ -301,6 +306,7 @@ export default function Despesas() {
                 try {
                   await api.patch('/despesas/pagas', { mes, paga: !paga, ids: data.ids, restaurarFaturas });
                   aplicarLote({ ids: data.ids, paga: !paga, faturas: faturas.map((f) => ({ cartaoId: f.cartaoId, paga: f.pagaAntes })) });
+                  setTimeout(atualizarPendentes, 0);
                 } catch {
                   avisarErro({ mensagem: 'Não foi possível desfazer.' });
                 }
@@ -338,6 +344,7 @@ export default function Despesas() {
       // Fixo novo: o servidor já criou as cópias nos meses seguintes até o atual (avisa onde).
       if (criado?.fixosPorMes) setAviso(mensagemFixosPorMes(criado.fixosPorMes));
       await recarregar();
+      atualizarPendentes();
     } catch (err) {
       // Rede: aviso vermelho com "Tentar de novo" (o formulário continua preenchido). Recusa do
       // servidor (validação): a mensagem dele, na própria faixa.
@@ -375,6 +382,7 @@ export default function Despesas() {
       aoDesfazer: devolver,
       aoFalhar: () => mesRef.current === mesDaExclusao && devolver(),
       aoConcluir: (data) => {
+        atualizarPendentes(); // pílula "a pagar" do menu (do mês que estiver selecionado agora)
         if (mesRef.current !== mesDaExclusao) return; // já está em outro mês: nada a atualizar aqui
         const extras = (data?.removidas ?? 1) - 1;
         if (extras > 0) setAvisoFixos(`Excluído também de ${mesesSeguintes(extras)}.`);
@@ -434,6 +442,7 @@ export default function Despesas() {
     // "Repete todo mês" ligado: cópias que faltavam nos meses seguintes foram criadas agora.
     if (mensagemFixosPorMes(data.fixosPorMes)) setAviso(mensagemFixosPorMes(data.fixosPorMes));
     await recarregar();
+    atualizarPendentes();
   }
 
   /** Cartão de EXIBIÇÃO de uma linha: o da despesa (ou o padrão, nas antigas); na linha calculada, pelo id. */
@@ -532,7 +541,8 @@ export default function Despesas() {
                 cartoes={cartoes}
                 aoAlterar={async () => {
                   await enviarPendente();
-                  recarregar({ silencioso: true });
+                  await recarregar({ silencioso: true });
+                  atualizarPendentes();
                 }}
                 pagamentoPorCartao={pagamentoPorCartao}
                 onPagarFatura={(cartao, paga) => pagarEmLote({ cartao, paga })}

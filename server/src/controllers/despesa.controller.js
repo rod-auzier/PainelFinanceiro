@@ -101,8 +101,9 @@ export async function listarDespesas(req, res) {
 }
 
 /**
- * Quantas despesas do MÊS ATUAL (fuso America/Fortaleza) ainda NÃO estão pagas — o aviso "N a pagar"
- * do menu lateral. Leitura leve: não gera fixos nem altera nada.
+ * Quantas despesas de UM MÊS ainda NÃO estão pagas — o aviso "N a pagar" do menu lateral, que segue o
+ * mês selecionado no seletor. Sem `mes`, o mês atual (fuso America/Fortaleza). Leitura leve: não gera
+ * fixos nem altera nada.
  *
  * Mesmas regras da tela de Despesas (sem fórmula nova):
  *  - despesa lançada pendente = `paga` diferente de `true` (antigas, sem o campo, contam como pendentes —
@@ -111,12 +112,15 @@ export async function listarDespesas(req, res) {
  *    as linhas da tela) conta como pendente enquanto a fatura do cartão não estiver marcada como paga.
  * Tudo filtrado pelo `userId` do token.
  *
- * @route   GET /api/despesas/pendentes
+ * @route   GET /api/despesas/pendentes?mes=AAAA-MM
  * @access  Privado
  * @returns {200} `{ quantidade: number, mes: "AAAA-MM" }`
+ * @returns {400} `{ message }` — `mes` mal formatado ou anterior a MES_INICIAL.
  */
 export async function contarPendentes(req, res) {
-  const mes = mesAtual();
+  const lido = lerMesOpcional(req.query.mes);
+  if (lido.erro) return res.status(400).json({ message: lido.erro });
+  const mes = lido.mes ?? mesAtual();
   if (mes < MES_INICIAL) return res.json({ quantidade: 0, mes }); // painel ainda não começou
 
   const [lancadas, situacao] = await Promise.all([
