@@ -106,7 +106,9 @@ Finanças/
 │       │   ├── Money.jsx                    # valor R$ em fonte mono + tabular-nums
 │       │   ├── SeletorMes.jsx               # [mês ▾] Hoje — navegação entre meses (Receitas/Despesas/Resumo)
 │       │   ├── MonthPicker.jsx              # botão do mês + painel ‹ ANO › com a grade Jan…Dez (usado pelo SeletorMes)
-│       │   ├── ResumoSaldoCard.jsx          # Resumo: saldo grande, selo, barra "gastou N% da receita", variação
+│       │   ├── ResumoSaldoCard.jsx          # Resumo: saldo grande, status, frase "guardou X%", barra, Evolução | Meta
+│       │   ├── EvolucaoMini.jsx             # Resumo: mini gráfico mês a mês (barras + linha "Sobrou", tooltip, tabela)
+│       │   ├── MetaDestaque.jsx             # Resumo: a próxima meta a concluir (progresso e previsão)
 │       │   ├── ResumoTotalCard.jsx          # Resumo: card de receitas/despesas com ícone e comparação
 │       │   ├── CategoriasDonut.jsx          # Resumo: rosca (SVG) + lista por categoria, com destaque cruzado
 │       │   ├── MaioresDespesas.jsx          # Resumo: as 5 maiores despesas do mês
@@ -161,6 +163,7 @@ Finanças/
         │   ├── fixos.js        # SINCRONIZAÇÃO dos fixos por item (idempotente) + marca de removido
         │   ├── propagacao.js   # edição de fixo vale para os meses seguintes (campos que se propagam) + ajuste único
         │   ├── totais.js       # somarValor / somarMesesFechados: somas de receitas/despesas (aggregation)
+        │   ├── resumo.js       # totaisDoPeriodo (card do mês e gráfico — a MESMA conta) + série da evolução
         │   ├── guardado.js     # total guardado (= soma das caixinhas) + média dos meses fechados + parcial do mês + conclusão automática das metas
         │   ├── caixinhas.js    # transição do saldo inicial → caixinha "Saldo inicial" (1 vez) + soma
         │   ├── categorias.js   # categorias padrão no 1º acesso, "Outros" protegida, contagem de despesas por categoria
@@ -182,7 +185,7 @@ Finanças/
             ├── auth.routes.js     # /api/register, /api/login, /api/me e /api/auth/{me,perfil,senha}
             ├── receita.routes.js  # /api/receitas  (protegida)
             ├── despesa.routes.js  # /api/despesas  (protegida)
-            ├── resumo.routes.js   # /api/resumo    (protegida)
+            ├── resumo.routes.js   # /api/resumo    (protegida) — GET / e GET /evolucao
             ├── meta.routes.js     # /api/metas     (protegida)
             ├── guardado.routes.js # /api/guardado  (protegida)
             ├── caixinha.routes.js # /api/caixinhas (protegida)
@@ -630,23 +633,40 @@ As categorias de despesa são **de cada usuário**: dá para criar, editar (nome
   próprio usuário.
 
 ### Resumo (`/resumo`)
-Tela só **visual**: tudo é calculado com os dados que já existem (nada novo para preencher, nenhuma
-rota ou regra de cálculo alterada). Tema escuro, valores em fonte mono tabular, cores do tema
+Tela de **apresentação e leitura**: nada novo para preencher e nenhuma regra de negócio própria — os
+números são os mesmos de sempre, calculados no servidor. Tema escuro, valores em fonte mono tabular, cores do tema
 (verde `#3ECF8E`, vermelho `#E2604A`, amarelo `#D4A24C`).
 
 - **Seletor de mês** (botão do mês ▾ — ver [Seletor de mês](#seletor-de-mês)) no topo: tudo é do mês
   escolhido (lembrado ao trocar de aba; nunca antes de outubro/2026). No **celular fica fixo no topo**
   enquanto você rola, com área de toque de 44px.
   Abrir o mês também gera os fixos dele e mostra o aviso discreto "N fixos adicionados".
-- **Card principal (saldo do mês)**: *Saldo final* grande (verde ≥ 0 / vermelho < 0) com o selo
-  **▲ Superávit / ▼ Déficit**; abaixo, **uma barra horizontal** — "Você gastou **52%** da receita":
-  parte **vermelha** = despesas, parte **verde** = o que sobrou (se gastou mais que recebeu, a barra
-  fica toda vermelha e a legenda troca "Sobrou" por "Faltou"); e, em texto pequeno, a **variação do
-  saldo** ("+R$ 300,00 em relação a outubro"). A comparação com o mês anterior **só aparece em meses
-  FECHADOS** (anteriores ao mês atual, no fuso America/Fortaleza): no mês em andamento e nos futuros não
-  há comparação em nenhum card, e em outubro/2026 também não (não existe mês anterior).
+- **Card "Saldo final"** (o principal), de cima para baixo:
+  - o **saldo** bem grande (64px no desktop, mono; verde ≥ 0 / vermelho < 0);
+  - **▲ Superávit / ▼ Déficit** + a diferença vs o mês anterior ("+R$ 179,00 em relação a outubro");
+  - uma **frase de destaque**: "Você guardou **28%** da receita" (sobra ÷ receitas, arredondado, em
+    verde), "Você gastou **X%** acima da receita" (em vermelho) ou "Sem receitas lançadas neste mês";
+  - a **barra** de 14px — vermelho = despesas, verde = o que sobrou — com "Despesas R$ x · y%" à
+    esquerda e "Sobrou R$ z" (ou "Faltou") à direita;
+  - abaixo de um separador, **EVOLUÇÃO** (~55%) e **META** (~45%) lado a lado (empilham no celular).
+  A comparação com o mês anterior **só aparece em meses FECHADOS** (anteriores ao mês atual, no fuso
+  America/Fortaleza): no mês em andamento e nos futuros não há comparação em nenhum card, e em
+  outubro/2026 também não (não existe mês anterior).
   *Como saber se o mês está fechado:* `mesFechado` em `client/src/lib/mes.js`, sobre o `mesAtual()` do
   cliente (também em America/Fortaleza, igual ao servidor).
+- **Evolução** (mini gráfico SVG feito à mão): barras agrupadas por mês — receitas (verde) e despesas
+  (vermelho), finas, com topo arredondado — e uma **linha dourada com pontos** para o que sobrou, tudo
+  num **único eixo em R$**. Mostra de outubro/2026 até o **mês atual** (no máximo 3, 6 ou 12 meses — o
+  chip "6 meses" alterna; "ver completo →" amplia para 12 aqui mesmo). Se o mês aberto for mais antigo que
+  a janela, a série termina nele. O **mês em andamento** aparece com contorno tracejado e "em andamento"
+  (sem lançamentos) ou mais claro (com lançamentos). Passar o mouse (ou Tab) num mês abre o tooltip
+  "Outubro 2026 · fechado" com Receitas, Despesas e Sobrou; "ver como tabela" troca o gráfico por uma
+  tabela com os mesmos números. Com um mês só de dados, uma nota avisa que o gráfico cresce com o tempo.
+- **Meta em destaque**: a **próxima meta a concluir** — a primeira pendente com valor alvo ainda não
+  atingido, na **mesma ordem da aba Metas** (menor valor primeiro). "META · nome", "R$ saldo / R$ alvo",
+  barra verde, "N%" e "previsão: Mar 2027" (com "~" quando a meta é ligada a uma caixinha). Os números
+  são o `acompanhamento` que o servidor já calcula para a aba Metas. Clicar leva à aba Metas. Sem metas:
+  "Nenhuma meta ainda" + "Criar meta"; todas atingidas: "Todas as metas atingidas".
 - **Cards de receitas e despesas**: ícone discreto, valor e **comparação com o mês anterior**
   ("▲ 15% vs outubro") — a cor mostra se foi bom ou ruim (receita subir = verde; despesa subir =
   vermelho). Sem comparação (e sem linha vazia) no mês em andamento/futuro, em outubro/2026 ou quando o
@@ -654,8 +674,11 @@ rota ou regra de cálculo alterada). Tema escuro, valores em fonte mono tabular,
 - **Despesas por categoria**: **rosca (donut)** ao lado de uma **lista** da maior para a menor
   (bolinha com a cor, nome, valor e % do total). **Passar o mouse (ou tocar)** numa fatia ou num item
   destaca o outro (o resto esmaece; no toque, tocar de novo desfaz). Com uma única categoria ou
-  nenhuma despesa, mostra um estado simples.
-- **Maiores despesas do mês**: as 5 maiores (descrição, categoria, valor), da maior para a menor.
+  nenhuma despesa, mostra um estado simples. Quando há linhas calculadas "Outras compras no cartão"
+  (parte não detalhada das faturas), a categoria em que elas caem (**Outros**) ganha a etiqueta cinza
+  "R$ x não detalhado" (a soma dessas linhas).
+- **Maiores despesas do mês**: as 5 maiores (descrição, categoria, valor), da maior para a menor. As
+  linhas calculadas "Outras compras no cartão (nome)" ganham a etiqueta cinza **"calculada"**.
 - **Cada categoria tem sempre a mesma cor em todo o app** — a cor que o **usuário escolheu** para
   ela (ver [Categorias personalizadas](#categorias-personalizadas)); despesa com categoria sem
   correspondência aparece como "Outros". A rosca tem vão de 2px entre as fatias e, ao passar o
@@ -663,15 +686,22 @@ rota ou regra de cálculo alterada). Tema escuro, valores em fonte mono tabular,
   e no formulário de Despesas.
 - **Muitas categorias**: com mais de 6 na rosca, a legenda vira **duas colunas** (quando há largura)
   e ganha **rolagem própria** (altura máxima) — os nomes quebram de linha, nunca são cortados.
-- **Layout**: no desktop, o card principal (2/3) fica no topo com receitas/despesas ao lado (1/3), e
-  abaixo, em duas colunas, a rosca com a lista e as maiores despesas; no celular, **uma coluna**,
-  sem rolagem horizontal.
+- **Layout** (espaço de 20px entre os cards): em telas largas (1280px+), linha 1 = card "Saldo final"
+  flexível + coluna de **440px** com "Total de receitas" e "Total de despesas"; linha 2 = "Despesas por
+  categoria" | "Maiores despesas do mês", duas colunas iguais. No celular, **uma coluna** nesta ordem:
+  Saldo final, Receitas, Despesas, Categorias, Maiores despesas — sem rolagem horizontal.
 - **Animações** suaves ao carregar (barra e rosca "preenchendo"), discretas e desligadas para quem usa
   `prefers-reduced-motion` (regra em `index.css`).
 
-Dados: `GET /api/resumo?mes=` (totais), `GET /api/despesas?mes=` (rosca e maiores) e, se existir mês
-anterior **e o mês exibido já está fechado**, `GET /api/resumo?mes=<anterior>` (comparações; se falhar, só some a comparação). Os cálculos
-puros (agrupar por categoria, variação %, % comprometido, top 5) estão em `client/src/lib/resumo.js`.
+**De onde vêm os números**: `GET /api/resumo?mes=` (totais), `GET /api/despesas?mes=` (rosca e maiores,
+incluindo as linhas calculadas) e, se existir mês anterior **e o mês exibido já está fechado**,
+`GET /api/resumo?mes=<anterior>` (comparações; se falhar, só some a comparação). Depois que essas chegam
+(o mês já foi aberto e os fixos sincronizados), em segundo plano: `GET /api/resumo/evolucao` (gráfico) e
+`GET /api/metas` (meta em destaque). Os totais do card do mês e do gráfico saem da **mesma função**
+(`server/src/services/resumo.js` → `totaisDoPeriodo`): receitas = soma das receitas do mês; despesas =
+despesas fora do cartão + Σ max(fatura, detalhado) de cada cartão (`totalDespesasCorrigido`). Os cálculos
+puros de tela (agrupar por categoria, variação %, % comprometido, frase do saldo, meta em destaque, top 5,
+não detalhado por categoria) estão em `client/src/lib/resumo.js`.
 A rosca é SVG feito à mão — o Recharts foi removido (o bundle caiu de ~590 kB para ~260 kB).
 
 > **Como o mês funciona:** receitas e despesas só têm a data `createdAt`; o mês de um
@@ -1054,6 +1084,7 @@ todas as queries de receita/despesa filtram por esse `userId`.
 | PATCH  | `/api/despesas/:id`   | sim  | `{ paga: boolean }`                                | `200 { despesa }` · `400` · `404`                    |
 | PATCH  | `/api/despesas/pagas` | sim  | `{ mes, paga?, cartaoId?, ids?, restaurarFaturas? }` | `200 { atualizadas, ids, faturas, faturaPagaAntes }` — pagar/despagar EM LOTE (um `updateMany`): despesas do mês (ou só as do cartão) **e** as faturas informadas do mês (do cartão ou de todos) — o pago das linhas calculadas. `cartaoId` + `ids: []` = só a linha calculada do cartão. `ids`/`restaurarFaturas` servem ao "Desfazer". Idempotente · `400` · `404` (cartão de outro usuário) |
 | DELETE | `/api/despesas/:id`   | sim  | query `?escopo=seguintes` (opcional, só fixa)      | `200 { removidas }` (padrão: só esta; `seguintes`: também as cópias fixas dos meses seguintes) · `400` · `404` |
+| GET    | `/api/resumo/evolucao` | sim | query `?meses=3\|6\|12` (padrão 6) e `?ate=AAAA-MM` (padrão: mês atual; nunca além dele) | `200 { meses, evolucao: [{ mes, receitas, despesas, sobrou, status: "fechado"\|"andamento" }] }` do mais antigo ao mais recente, nunca antes de out/2026; mesmos totais de `GET /api/resumo?mes=`; só lê (não gera fixos) · `400` |
 | GET    | `/api/resumo`         | sim  | query `?mes=AAAA-MM` (opcional)                    | `200 { totalReceitas, totalDespesas, outrasComprasCartao, cartaoExcedeu, saldo, totalPago, faltaPagar, fixosGerados }` — `totalDespesas` já CORRIGIDO pelos cartões (inclui `outrasComprasCartao`, a soma das partes não detalhadas de todas as faturas); `totalPago`/`faltaPagar` são só informativos (do mês; sem `mes`, de out/2026 em diante) |
 | GET    | `/api/metas`          | sim  | —                                                 | `200 { metas: [...], guardado, caixinhas }` (mais recentes primeiro; já sincronizadas; cada meta com `caixinhaId` e `acompanhamento: { caixinha, saldoAtual, progresso, previsao }`; `caixinhas` = as do usuário, para o seletor) |
 | POST   | `/api/metas`          | sim  | `{ titulo, valorAlvo?, caixinhaId? }` (`caixinhaId` = caixinha do usuário; omitido/null = total guardado) | `201 { meta }` · `400` |

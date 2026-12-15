@@ -82,3 +82,54 @@ export function comprometimento(receitas, despesas) {
   const parteDespesas = Math.min(percentual, 100);
   return { situacao: 'normal', percentual, parteDespesas, parteSobra: 100 - parteDespesas, sobra };
 }
+
+/**
+ * FRASE DE DESTAQUE do card "Saldo final" (abaixo do valor grande).
+ *   - sobrou > 0  → { tipo: 'guardou', pct }  "Você guardou X% da receita" (X em verde);
+ *   - faltou      → { tipo: 'acima', pct }    "Você gastou X% acima da receita" (X em vermelho);
+ *   - sobra = 0   → { tipo: 'guardou', pct: 0 } (neutro);
+ *   - sem receita → { tipo: 'sem-receita' }   "Sem receitas lançadas neste mês".
+ * `pct` = |sobra| ÷ receitas × 100, arredondado. Só apresentação: usa os totais que a API devolve.
+ * @param {number} receitas
+ * @param {number} despesas
+ */
+export function fraseDoSaldo(receitas, despesas) {
+  if (!(receitas > 0)) return { tipo: 'sem-receita', pct: 0 };
+  const sobra = receitas - despesas;
+  const pct = Math.round((Math.abs(sobra) / receitas) * 100);
+  return { tipo: sobra < 0 ? 'acima' : 'guardou', pct };
+}
+
+/**
+ * A meta em DESTAQUE no Resumo: a "próxima a concluir" — a primeira, na MESMA ordem da aba Metas
+ * (lib/metas.js → ordenarMetas: pendentes, do menor para o maior valorAlvo), que tem valor alvo e
+ * ainda não foi atingida (progresso < 1, calculado no servidor em `acompanhamento`).
+ * @param   {Array} metas  metas de GET /api/metas (já com `acompanhamento`)
+ * @param   {(metas: Array) => { pendentes: Array }} ordenar  ordenarMetas (injetada: evita import circular)
+ * @returns {{ estado: 'nenhuma' } | { estado: 'todas' } | { estado: 'meta', meta: object }}
+ *          'nenhuma' = o usuário não tem metas; 'todas' = nenhuma pendente com valor a atingir.
+ */
+export function metaEmDestaque(metas, ordenar) {
+  if (!metas?.length) return { estado: 'nenhuma' };
+  const meta = ordenar(metas).pendentes.find(
+    (m) => typeof m.valorAlvo === 'number' && m.valorAlvo > 0 && (m.acompanhamento?.progresso ?? 0) < 1,
+  );
+  return meta ? { estado: 'meta', meta } : { estado: 'todas' };
+}
+
+/**
+ * Soma das linhas CALCULADAS ("Outras compras no cartão (nome)", `virtual: true`) por categoria de
+ * exibição — para a etiqueta "R$ x não detalhado" na lista de categorias (cai em "Outros").
+ * @param   {Array<{ categoria: string, valor: number, virtual?: boolean }>} despesas
+ * @param   {(nome: string) => { nome: string }} resolver
+ * @returns {Map<string, number>} nome da categoria de exibição → soma (só categorias com linhas calculadas)
+ */
+export function naoDetalhadoPorCategoria(despesas, resolver) {
+  const somas = new Map();
+  for (const d of despesas) {
+    if (!d.virtual) continue;
+    const { nome } = resolver(d.categoria);
+    somas.set(nome, (somas.get(nome) ?? 0) + Number(d.valor || 0));
+  }
+  return somas;
+}

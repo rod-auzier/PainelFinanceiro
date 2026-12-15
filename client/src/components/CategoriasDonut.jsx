@@ -25,15 +25,19 @@
  *
  * Layout: rosca e lista ficam lado a lado e, se o card for estreito, a lista desce
  * automaticamente (flex-wrap) — sem rolagem horizontal.
+ * LINHAS CALCULADAS: quando há "Outras compras no cartão (nome)" (parte não detalhada das faturas,
+ * `virtual: true`), a categoria em que elas caem ("Outros") ganha uma etiqueta pequena e cinza
+ * "R$ x não detalhado" ao lado do nome (soma dessas linhas). Sem elas, nada aparece.
  * MUITAS CATEGORIAS (mais de 6): a legenda passa a DUAS COLUNAS (quando há largura, `sm`) e ganha
  * altura máxima com rolagem vertical própria — os nomes nunca são cortados (quebram de linha).
  */
 import { useMemo, useState } from 'react';
 import { useEntrada } from '../hooks/useEntrada.js';
 import { useCategorias } from '../context/CategoriasContext.jsx';
-import { agruparPorCategoria } from '../lib/resumo.js';
+import { agruparPorCategoria, naoDetalhadoPorCategoria } from '../lib/resumo.js';
 import CategoriaPonto from './CategoriaPonto.jsx';
 import Money from './Money.jsx';
+import { brl } from '../lib/format.js';
 
 // Geometria da rosca (viewBox 120x120). Circunferência = 2πr.
 const RAIO = 50; // raio do traço (linha central do anel)
@@ -57,6 +61,8 @@ function Cartao({ children }) {
 export default function CategoriasDonut({ despesas }) {
   const { resolver } = useCategorias();
   const grupos = useMemo(() => agruparPorCategoria(despesas, resolver), [despesas, resolver]);
+  // Linhas calculadas por categoria (etiqueta "R$ x não detalhado" — normalmente só em "Outros").
+  const naoDetalhado = useMemo(() => naoDetalhadoPorCategoria(despesas, resolver), [despesas, resolver]);
   const muitas = grupos.length > 6; // legenda em 2 colunas + rolagem
   const total = grupos.reduce((soma, g) => soma + g.total, 0);
   const [ativa, setAtiva] = useState(null); // categoria em destaque (hover/toque/foco)
@@ -186,7 +192,14 @@ export default function CategoriasDonut({ despesas }) {
                 {/* Nome em cima (inteiro; quebra de linha se faltar espaço) e valor embaixo: a
                     coluna do nome ocupa todo o espaço livre e nunca é cortada com "…". */}
                 <div className="min-w-0 flex-1">
-                  <p className="break-words text-sm leading-tight">{g.categoria}</p>
+                  <p className="break-words text-sm leading-tight">
+                    {g.categoria}
+                    {naoDetalhado.get(g.categoria) > 0 && (
+                      <span className="num ml-1.5 whitespace-nowrap rounded bg-bg px-1 py-px text-[10px] text-muted">
+                        {brl(naoDetalhado.get(g.categoria))} não detalhado
+                      </span>
+                    )}
+                  </p>
                   <Money value={g.total} className="text-xs text-muted" />
                 </div>
                 <span className="num shrink-0 text-right text-xs text-muted">{rotuloPct(g.percentual)}</span>

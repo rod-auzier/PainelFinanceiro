@@ -9,6 +9,8 @@
  * Cada linha mostra a posição (1–5), a descrição, a categoria (bolinha com a cor da categoria do
  * usuário + nome; sem correspondência aparece como "Outros") e o valor em fonte mono tabular, em vermelho. Sem despesas, mostra um
  * aviso simples. Descrições longas são truncadas (sem rolagem horizontal no celular).
+ * Linhas CALCULADAS ("Outras compras no cartão (nome)", `virtual: true` — parte não detalhada da
+ * fatura) ganham a etiqueta cinza "calculada" ao lado do nome.
  */
 import { maioresDespesas } from '../lib/resumo.js';
 import { useCategorias } from '../context/CategoriasContext.jsx';
@@ -32,7 +34,12 @@ export default function MaioresDespesas({ despesas }) {
               {/* Posição: cor secundária do tema (text-muted), nunca a cor de uma categoria. */}
               <span className="num w-4 shrink-0 text-xs text-muted">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm">{d.descricao}</p>
+                <p className="flex items-center gap-1.5 text-sm">
+                  <span className="truncate">{d.descricao}</span>
+                  {d.virtual && (
+                    <span className="shrink-0 rounded bg-bg px-1 py-px text-[10px] text-muted">calculada</span>
+                  )}
+                </p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
                   <CategoriaPonto categoria={d.categoria} />
                   <span className="truncate">{resolver(d.categoria).nome}</span>

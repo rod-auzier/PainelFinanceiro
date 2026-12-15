@@ -1,8 +1,8 @@
 /**
  * Tela de Resumo (rota `/resumo`, dentro do <Layout>).
  *
- * Só VISUAL: reaproveita os dados que a API já devolve (nada de rotas ou regras de cálculo
- * novas) e não exige preencher nada.
+ * Só APRESENTAÇÃO e leitura: nenhuma regra de cálculo nova. Os números vêm da API (os mesmos de
+ * sempre) e não exige preencher nada.
  *
  * Dados carregados ao abrir/trocar o mês:
  *  - GET /api/resumo?mes=AAAA-MM     → totais do mês (receitas, despesas, saldo);
@@ -12,18 +12,27 @@
  *    FECHADO (anterior ao mês atual, fuso America/Fortaleza — `mesFechado` em lib/mes.js). No mês
  *    em andamento e nos futuros NÃO há comparação em nenhum card (o mês ainda não terminou, então
  *    comparar seria enganoso). Se a chamada falhar, as comparações simplesmente não aparecem.
+ * Depois que essas chegam (o mês já foi aberto e os fixos dele sincronizados), uma 2ª leva, que não
+ * segura a tela:
+ *  - GET /api/resumo/evolucao?meses=N&ate=… → série do mini gráfico "Evolução" (mesmos totais do
+ *    card do mês, calculados pela mesma função no servidor). Termina no mês ATUAL quando o mês
+ *    exibido cabe na janela de N meses (assim o mês em andamento aparece); senão, no mês exibido;
+ *  - GET /api/metas → a meta em destaque (próxima a concluir, mesmo cálculo da aba Metas).
+ * Pedidas DEPOIS da 1ª leva de propósito: não disputam com ela a sincronização dos fixos.
  *
- * Layout:
+ * Layout (gap de 20px):
  *  - cabeçalho com o seletor de mês — FIXO no topo no celular (sticky), com botões de 44px;
- *  - desktop (md+): card principal (saldo) em destaque no topo (2/3) com os cards de receitas
- *    e despesas ao lado (1/3); abaixo, em duas colunas, a rosca com a lista de categorias e as
- *    5 maiores despesas;
- *  - celular: tudo em UMA coluna, sem rolagem horizontal.
+ *  - linha 1 (telas largas, `xl`): card "Saldo final" flexível (com Evolução | Meta dentro) +
+ *    coluna de 440px com "Total de receitas" e "Total de despesas";
+ *  - linha 2: "Despesas por categoria" | "Maiores despesas do mês", duas colunas iguais (`md`+);
+ *  - celular: UMA coluna, nesta ordem: Saldo final, Receitas, Despesas, Categorias, Maiores
+ *    despesas (dentro do Saldo, Evolução e Meta empilham). Sem rolagem horizontal.
  *
  * No card de despesas, "Pago / Falta pagar" + barra fina (campos `totalPago` e `faltaPagar` de
  * GET /api/resumo; só informativo, o saldo usa todas as despesas).
  *
- * Componentes: ResumoSaldoCard, ResumoTotalCard, CategoriasDonut, MaioresDespesas.
+ * Componentes: ResumoSaldoCard (+ EvolucaoMini e MetaDestaque), ResumoTotalCard, CategoriasDonut,
+ * MaioresDespesas.
  * Aviso discreto "N fixos adicionados" quando o servidor gerou os fixos do mês ao abri-lo.
  *
  * Não recebe props. Autenticação já garantida pelo <Layout>.
@@ -32,7 +41,11 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { brl } from '../lib/format.js';
 import { useMesSelecionado } from '../hooks/useMesSelecionado.js';
-import { DURACAO_AVISO_FIXOS, MES_INICIAL, deslocarMes, mensagemFixosGerados, mesFechado, nomeDoMes } from '../lib/mes.js';
+import { DURACAO_AVISO_FIXOS, MES_INICIAL, deslocarMes, mensagemFixosGerados, mesAtual, mesFechado, nomeDoMes } from '../lib/mes.js';
+import { ordenarMetas } from '../lib/metas.js';
+import { metaEmDestaque } from '../lib/resumo.js';
+import EvolucaoMini from '../components/EvolucaoMini.jsx';
+import MetaDestaque from '../components/MetaDestaque.jsx';
 import CategoriasDonut from '../components/CategoriasDonut.jsx';
 import MaioresDespesas from '../components/MaioresDespesas.jsx';
 import ResumoSaldoCard from '../components/ResumoSaldoCard.jsx';
@@ -47,6 +60,13 @@ export default function Resumo() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState(''); // "N fixos adicionados em <mês>" (sincronização ao abrir o mês)
+  // 2ª leva (não segura a tela): só começa quando a 1ª leva do mês terminou (`mesAberto` = esse mês).
+  const [mesAberto, setMesAberto] = useState(null);
+  const [periodo, setPeriodo] = useState(6); // meses do gráfico de evolução (3 / 6 / 12)
+  const [evolucao, setEvolucao] = useState(null); // série de /resumo/evolucao (null = carregando)
+  const [erroEvolucao, setErroEvolucao] = useState('');
+  const [destaqueMeta, setDestaqueMeta] = useState(null); // resultado de metaEmDestaque (null = carregando)
+  const [erroMeta, setErroMeta] = useState('');
   // O aviso dos fixos some sozinho depois de alguns segundos.
   useEffect(() => {
     if (!aviso) return undefined;
@@ -91,6 +111,7 @@ export default function Resumo() {
         // categoria "Outros") entram na rosca e nas maiores despesas, como no total do Resumo.
         setDespesas([...(r2.data.despesas ?? []), ...(r2.data.linhasVirtuais ?? [])]);
         setAnterior(r3 ? r3.data : null);
+        setMesAberto(mes); // libera a 2ª leva (evolução e meta)
       } catch (err) {
         if (ativo) setErro(err.response?.data?.message || 'Falha ao carregar o resumo.');
       } finally {
@@ -101,6 +122,36 @@ export default function Resumo() {
       ativo = false;
     };
   }, [mes]);
+
+  // Evolução: depois que o mês foi aberto, e de novo ao trocar o período.
+  useEffect(() => {
+    if (!mesAberto) return undefined;
+    let ativo = true;
+    const hoje = mesAtual();
+    // Termina no mês atual se o mês exibido cabe na janela (o mês em andamento aparece); senão,
+    // termina no mês exibido (ao olhar um mês antigo). O servidor nunca passa do mês atual.
+    const ate = mesAberto > deslocarMes(hoje, -periodo) ? hoje : mesAberto;
+    setEvolucao(null);
+    setErroEvolucao('');
+    api
+      .get(`/resumo/evolucao?meses=${periodo}&ate=${ate}`)
+      .then(({ data }) => ativo && setEvolucao(data.evolucao ?? []))
+      .catch(() => ativo && setErroEvolucao('Não foi possível carregar a evolução.'));
+    return () => {
+      ativo = false;
+    };
+  }, [mesAberto, periodo]);
+
+  // Meta em destaque: as metas não dependem do mês — basta buscar uma vez, depois da 1ª leva.
+  const metasPedidas = useRef(false);
+  useEffect(() => {
+    if (!mesAberto || metasPedidas.current) return;
+    metasPedidas.current = true;
+    api
+      .get('/metas')
+      .then(({ data }) => setDestaqueMeta(metaEmDestaque(data.metas ?? [], ordenarMetas)))
+      .catch(() => setErroMeta('Não foi possível carregar as metas.'));
+  }, [mesAberto]);
 
   // O cabeçalho com o seletor de mês fica SEMPRE visível (também durante o carregamento), para
   // não "piscar" ao trocar de mês. No celular ele é FIXO no topo (sticky) enquanto se rola a
@@ -143,14 +194,18 @@ export default function Resumo() {
         </p>
       )}
 
-      {/* Topo: card principal (2/3) + receitas e despesas (1/3). No celular, uma coluna.
-          Em telas largas (`lg`, 1024px+) vira uma grade de 12 colunas: saldo 8 + cards 4. */}
-      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-12">
-        <div className="md:col-span-2 lg:col-span-8">
-          <ResumoSaldoCard mes={mes} resumo={resumo} anterior={anterior} />
-        </div>
+      {/* Linha 1: "Saldo final" flexível + coluna de 440px (receitas e despesas). Em telas menores
+          que `xl` (1280px) tudo vira uma coluna — com o menu lateral, 440px + o saldo não caberiam. */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
+        <ResumoSaldoCard
+          mes={mes}
+          resumo={resumo}
+          anterior={anterior}
+          evolucao={<EvolucaoMini evolucao={evolucao} erro={erroEvolucao} periodo={periodo} onPeriodo={setPeriodo} mesExibido={mes} />}
+          meta={<MetaDestaque destaque={destaqueMeta} erro={erroMeta} />}
+        />
 
-        <div className="grid gap-4 lg:col-span-4">
+        <div className="grid gap-5">
           <ResumoTotalCard
             tipo="receita"
             valor={resumo.totalReceitas}
@@ -176,8 +231,8 @@ export default function Resumo() {
         </div>
       </div>
 
-      {/* Abaixo, em duas colunas no desktop (6 + 6 de 12): rosca + lista | maiores despesas. */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* Linha 2, duas colunas iguais: rosca + lista | maiores despesas. */}
+      <div className="grid gap-5 md:grid-cols-2">
         <CategoriasDonut despesas={despesas} />
         <MaioresDespesas despesas={despesas} />
       </div>
