@@ -3,6 +3,7 @@
  * TODAS exigem autenticação (`router.use(authRequired)`).
  *
  *   GET    /api/despesas       -> listarDespesas  (abrir um mês gera os fixos automaticamente)
+ *   GET    /api/despesas/pendentes -> contarPendentes ("N a pagar" do menu: mês atual, só leitura)
  *   POST   /api/despesas       -> criarDespesa
  *   PUT    /api/despesas/:id   -> atualizarDespesa  (não altera o status `paga`)
  *   PATCH  /api/despesas/pagas -> marcarTodasPagas  (pagar/despagar em lote: mês todo ou um cartão; Desfazer)
@@ -14,6 +15,7 @@ import { authRequired } from '../middlewares/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   listarDespesas,
+  contarPendentes,
   criarDespesa,
   atualizarDespesa,
   atualizarPagamento,
@@ -26,6 +28,7 @@ const router = Router();
 router.use(authRequired);
 
 router.get('/', asyncHandler(listarDespesas));
+router.get('/pendentes', asyncHandler(contarPendentes));
 router.post('/', asyncHandler(criarDespesa));
 router.put('/:id', asyncHandler(atualizarDespesa));
 // '/pagas' vem ANTES de '/:id', senão o Express trataria "pagas" como um id.

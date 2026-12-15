@@ -63,6 +63,7 @@ import ListaDespesas from '../components/ListaDespesas.jsx';
 import PagamentoMesCard from '../components/PagamentoMesCard.jsx';
 import { PainelEsqueleto } from '../components/Esqueleto.jsx';
 import { ehErroDeRede, useAvisos } from '../context/AvisosContext.jsx';
+import { usePendentes } from '../context/PendentesContext.jsx';
 import { useTransicaoMes } from '../hooks/useTransicaoMes.js';
 import { useCartoes } from '../hooks/useCartoes.js';
 
@@ -123,6 +124,13 @@ export default function Despesas() {
     [despesas, linhasVirtuais],
   );
 
+
+  // Aviso "N a pagar" do menu: no mês atual, a contagem sai da própria lista, então muda NA HORA ao
+  // marcar/desmarcar paga, fatura paga, lote, exclusão ou Desfazer (context/PendentesContext.jsx).
+  const { informarDoMes } = usePendentes();
+  useEffect(() => {
+    if (!carregando && !erro) informarDoMes(mes, [...despesas, ...linhasVirtuais]);
+  }, [mes, carregando, erro, despesas, linhasVirtuais, informarDoMes]);
 
   // Linhas mostradas na lista: as despesas (todas ou só as de UM cartão) + as linhas calculadas dos
   // cartões no fim (no filtro por cartão, só a daquele cartão).

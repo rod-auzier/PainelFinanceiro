@@ -50,7 +50,7 @@ export default function ResumoEsqueleto() {
       </div>
 
       {/* Linha 2: Categorias (rosca + lista) | Maiores despesas. */}
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <section className={`${CARD} p-4 sm:p-5`}>
           <Esqueleto className="mb-4 h-4 w-44" />
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-5">

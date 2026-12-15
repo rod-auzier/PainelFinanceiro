@@ -20,7 +20,16 @@ import { Cartao } from '../models/Cartao.js';
 import { FaturaCartao } from '../models/FaturaCartao.js';
 import { lerCartaoId } from './cartao.controller.js';
 import { ajustarFixosExistentes, idsDosSeguintes, propagarEdicaoFixo } from '../services/propagacao.js';
-import { createdAtParaMes, filtroDesdeInicio, filtroDoMes, mesDe, lerMes, lerMesOpcional } from '../utils/mes.js';
+import {
+  MES_INICIAL,
+  createdAtParaMes,
+  filtroDesdeInicio,
+  filtroDoMes,
+  mesAtual,
+  mesDe,
+  lerMes,
+  lerMesOpcional,
+} from '../utils/mes.js';
 
 /**
  * Lê o cartão de crédito do corpo de uma despesa (criação/edição).
@@ -89,6 +98,33 @@ export async function listarDespesas(req, res) {
   // Cartões de crédito do mês: faturas informadas + as partes não detalhadas (linhas virtuais).
   const cartoes = await cartoesDoMes(req.userId, mes);
   res.json({ despesas, fixosGerados, fixosAjustados, cartoes, linhasVirtuais: linhasVirtuaisCartoes(mes, cartoes) });
+}
+
+/**
+ * Quantas despesas do MÊS ATUAL (fuso America/Fortaleza) ainda NÃO estão pagas — o aviso "N a pagar"
+ * do menu lateral. Leitura leve: não gera fixos nem altera nada.
+ *
+ * Mesmas regras da tela de Despesas (sem fórmula nova):
+ *  - despesa lançada pendente = `paga` diferente de `true` (antigas, sem o campo, contam como pendentes —
+ *    igual a `somarPagas` em services/totais.js);
+ *  - cada linha calculada "Outras compras no cartão" (`linhasVirtuaisCartoes`, a mesma função que monta
+ *    as linhas da tela) conta como pendente enquanto a fatura do cartão não estiver marcada como paga.
+ * Tudo filtrado pelo `userId` do token.
+ *
+ * @route   GET /api/despesas/pendentes
+ * @access  Privado
+ * @returns {200} `{ quantidade: number, mes: "AAAA-MM" }`
+ */
+export async function contarPendentes(req, res) {
+  const mes = mesAtual();
+  if (mes < MES_INICIAL) return res.json({ quantidade: 0, mes }); // painel ainda não começou
+
+  const [lancadas, situacao] = await Promise.all([
+    Despesa.countDocuments({ userId: req.userId, ...filtroDoMes(mes), paga: { $ne: true } }),
+    cartoesDoMes(req.userId, mes),
+  ]);
+  const calculadas = linhasVirtuaisCartoes(mes, situacao).filter((l) => !l.paga).length;
+  res.json({ quantidade: lancadas + calculadas, mes });
 }
 
 /**

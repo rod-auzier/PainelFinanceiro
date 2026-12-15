@@ -238,8 +238,9 @@ export default function Resumo() {
         </div>
       </div>
 
-      {/* Linha 2, duas colunas iguais: rosca + lista | maiores despesas. */}
-      <div className="grid gap-5 md:grid-cols-2">
+      {/* Linha 2, duas colunas iguais: rosca + lista | maiores despesas. `grid-cols-1` (= minmax(0,1fr)) no
+          celular: a coluna não cresce além da tela por causa de um texto sem quebra (ex.: "não detalhado"). */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <CategoriasDonut despesas={despesas} />
         <MaioresDespesas despesas={despesas} />
       </div>

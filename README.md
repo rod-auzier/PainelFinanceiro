@@ -92,12 +92,13 @@ Finanças/
 │       ├── context/
 │       │   ├── AuthContext.jsx # Estado de auth (login/register/logout, localStorage)
 │       │   ├── CategoriasContext.jsx # categorias PERSONALIZADAS do usuário (lista, nome→cor, criar/editar/excluir)
-│       │   └── AvisosContext.jsx # avisos com "Desfazer" (um por vez) e a exclusão ADIADA até o aviso sumir
+│       │   ├── AvisosContext.jsx # avisos com "Desfazer" (um por vez) e a exclusão ADIADA até o aviso sumir
+│       │   └── PendentesContext.jsx # número "N a pagar" do menu (API + atualização na hora pela tela de Despesas)
 │       ├── components/
 │       │   ├── AuthForm.jsx                 # form e-mail+senha (Login e Registro; Registro com Nome/Sobrenome)
 │       │   ├── CampoSenha.jsx               # campo de senha com Mostrar/Ocultar
 │       │   ├── MenuUsuario.jsx              # menu do avatar no topo do celular (Perfil / Sair)
-│       │   ├── Layout.jsx                   # sidebar (>=md) / bottom nav (<md) + <Outlet>
+│       │   ├── Layout.jsx                   # barra lateral em grupos (>=md) / bottom nav (<md) + <Outlet>
 │       │   ├── AvisoDesfazer.jsx            # o aviso (toast) padrão: canto de baixo, ~6 s, Desfazer / Tentar de novo
 │       │   ├── Esqueleto.jsx                # formas cinza de carregamento (linhas, card do painel) com brilho suave
 │       │   ├── ResumoEsqueleto.jsx          # a tela de Resumo em esqueleto enquanto carrega
@@ -346,7 +347,7 @@ estão comentados no código:
 
 | Elemento | `< md` (mobile) | `>= md` (desktop) |
 |---|---|---|
-| Navegação ([Layout.jsx](client/src/components/Layout.jsx)) | **bottom nav fixa** (5 itens, ícone acima do rótulo, ativo em amarelo) + barra fina no topo com o avatar (menu: Perfil e Sair) | **sidebar** lateral fixa (14rem): marca (logo + "Painel Financeiro" / "Controle pessoal"), rótulo "MENU", itens com ícone (ativo: fundo, borda, amarelo e barrinha de 3px na borda esquerda) e cartão do usuário (avatar com a inicial, nome, "Sair") no rodapé |
+| Navegação ([Layout.jsx](client/src/components/Layout.jsx)) | **bottom nav fixa** (5 itens; ícone num quadradinho, dourado no ativo; Receitas verde, Despesas vermelho; pontinho dourado em Despesas quando há algo a pagar) + barra fina no topo com o avatar (menu: Perfil e Sair) | **barra lateral** fixa de 248px em 3 grupos (ver [Navegação](#navegação)) |
 | Listas de Receitas/Despesas ([ListaReceitas.jsx](client/src/components/ListaReceitas.jsx), [ListaDespesas.jsx](client/src/components/ListaDespesas.jsx)) | **coluna única**: painel lateral em cima da lista; editar/excluir sempre visíveis | **lista + painel lateral** lado a lado (a partir de `lg`); editar/excluir no hover da linha |
 | Formulários (faixa "+ Nova …") | **campos empilhados** | **2 colunas** (a partir de `sm`) → **uma linha** (a partir de `xl`) |
 | Saldo Final (Resumo) | 32px | 36px (`sm`) → 48px (`md`) |
@@ -411,6 +412,32 @@ a navegação para Resumo (página inicial — `/` e o login levam a `/resumo`),
 nav no celular — ver [Responsividade](#responsividade)). O token JWT fica
 no `localStorage`; use "Sair" para descartá-lo.
 
+### Navegação
+
+**Barra lateral (desktop, ≥ 768px)** — 248px, colada à esquerda, altura total, fundo sólido (`surface`)
+e borda direita. De cima para baixo:
+
+- **Marca**: logo 36px com borda fina, "Painel Financeiro" e "Controle pessoal".
+- **Grupos do menu** (rótulo pequeno em maiúsculas):
+  - **Visão geral** — Resumo
+  - **Lançamentos** — Receitas, Despesas
+  - **Patrimônio** — Porquinho, Metas
+- **Cada item**: ícone num quadradinho de 30px + texto. Normal: quadradinho escuro e texto cinza, com o
+  ícone de **Receitas verde** e de **Despesas vermelho**. **Ativo** (rota atual, `aria-current="page"`):
+  quadradinho **dourado** com ícone escuro, texto dourado claro, fundo com degradê dourado suave e borda
+  interna fina. Hover clareia o fundo (150ms); foco por teclado mostra o anel dourado.
+- **Aviso "N a pagar"** (pílula em Despesas): quantas despesas do **mês atual** (fuso America/Fortaleza)
+  ainda **não estão pagas**, contando também cada linha calculada "Outras compras no cartão" cuja fatura
+  não foi marcada como paga. Com N = 0 a pílula some. Vem de `GET /api/despesas/pendentes` (leitura leve,
+  só do usuário logado, mesmas regras de "paga" da tela de Despesas) e, com a tela de Despesas aberta no
+  mês atual, muda **na hora** ao marcar/desmarcar "paga", "fatura paga", em lote, ao excluir ou ao
+  desfazer (`context/PendentesContext.jsx`). No celular vira um **pontinho dourado** (sem número).
+- **Usuário** (rodapé): avatar com a inicial, nome completo e **Sair**. O nome leva ao Perfil; "Sair" sai
+  da conta (alvos separados).
+
+O conteúdo começa depois da barra (248px) e as páginas continuam no contêiner centralizado
+(`.container-pagina`, até 1120px).
+
 ### Registro (`/registro`)
 Informe **Nome** e **Sobrenome** (obrigatórios: mínimo 2 e máximo 50 caracteres, espaços das pontas
 removidos), **e-mail** e **senha** (mínimo 6 caracteres) e clique em *Cadastrar*.
@@ -422,9 +449,10 @@ rodapé alterna para a tela de Login. O servidor valida nome e sobrenome de novo
 até eles preencherem o nome pelo Perfil. Nada quebra por falta do nome.
 
 ### Cartão do usuário e Perfil (`/perfil`)
-- **Sidebar (desktop)**: no rodapé, um cartão com o **avatar** (inicial do *nome*; do e-mail se ainda
-  não há nome), **"Nome Sobrenome"** em destaque (truncado com reticências se longo) e o botão **Sair** embaixo
-  (**sem e-mail** no cartão; usuários antigos, sem nome, veem o e-mail no lugar do nome). **Clicar no cartão** (menos no "Sair") abre o Perfil.
+- **Barra lateral (desktop)**: no rodapé, uma linha simples com o **avatar** (inicial do *nome*; do e-mail
+  se ainda não há nome), **"Nome Sobrenome"** (truncado com reticências se longo) e **Sair** à direita
+  (**sem e-mail**; usuários antigos, sem nome, veem o e-mail no lugar do nome). **Clicar no nome** abre o
+  Perfil; "Sair" é um alvo separado.
 - **Celular**: a barra inferior continua só com as 5 telas. No topo, o **avatar** abre um menu com
   o nome, **Perfil** e **Sair**. O e-mail só aparece no Perfil (somente leitura).
 - **Perfil** — seção **Dados**: editar *Nome* e *Sobrenome* (mesmas regras do cadastro); o e-mail só
@@ -1162,6 +1190,7 @@ todas as queries de receita/despesa filtram por esse `userId`.
 | PUT    | `/api/receitas/:id`   | sim  | `{ fonte, valor, descricao?, recorrente? }`        | `200 { receita, propagadas, fixosPorMes }` (fixa: fonte/descrição/recorrente vão para os meses seguintes; o valor não) · `400` · `404` |
 | DELETE | `/api/receitas/:id`   | sim  | query `?escopo=seguintes` (opcional, só fixa)      | `200 { removidas }` (padrão: só esta; `seguintes`: também as cópias fixas dos meses seguintes) · `400` · `404` |
 | GET    | `/api/despesas`       | sim  | query `?mes=AAAA-MM` (opcional)                    | `200 { despesas: [...], fixosGerados, cartoes?, linhasVirtuais? }` (do mês; abrir o mês gera os fixos; sem `mes`, de out/2026 em diante). Com `mes`: `cartoes` = situação de cada cartão (`{ cartoes: [{ cartao, fatura, detalhado, naoDetalhado, totalCartao, excedeu }], naoDetalhado, excedeu }`) e `linhasVirtuais` = as linhas calculadas "Outras compras no cartão (nome)". Abrir a tela aplica a transição do cartão padrão (1 vez) e o ajuste único dos fixos (`fixosAjustados` = quantos foram ajustados) |
+| GET    | `/api/despesas/pendentes` | sim | — | `200 { quantidade, mes }` — despesas do **mês atual** (America/Fortaleza) não pagas + linhas calculadas de cartão com fatura não paga (aviso "N a pagar" do menu). Só leitura: não gera fixos |
 | POST   | `/api/despesas`       | sim  | `{ descricao, valor, categoria?, recorrente?, cartaoId?, mes? }` (`cartaoId`: cartão do usuário ou `null`) | `201 { despesa, fixosPorMes }` (fixa: cópias criadas nos meses seguintes até o atual) · `400` |
 | PUT    | `/api/despesas/:id`   | sim  | `{ descricao, valor, categoria?, recorrente?, cartaoId? }` | `200 { despesa, propagadas, fixosPorMes }` (fixa: descrição/categoria/cartão/recorrente vão para os meses seguintes; valor e paga não) · `400` · `404` (não altera `paga`) |
 | PATCH  | `/api/despesas/:id`   | sim  | `{ paga: boolean }`                                | `200 { despesa }` · `400` · `404`                    |

@@ -3,29 +3,28 @@
  *
  * Breakpoint de virada: `md` (768px, padrão do Tailwind).
  *
- *  - >= md (desktop): navegação em SIDEBAR lateral fixa à esquerda (56 = 14rem de largura):
- *       • topo: marca (logo 38x38 + "Painel Financeiro" + "Controle pessoal") e divisória;
- *       • rótulo "MENU" e os itens, cada um com ícone de linha (IconesNav.jsx); o item ativo
- *         ganha fundo, borda sutil, texto/ícone em amarelo e uma barrinha amarela de 3px
- *         encostada na borda esquerda da sidebar;
- *       • rodapé: cartão do usuário — avatar (inicial do NOME; do e-mail se ainda não tem nome),
- *         "Nome Sobrenome" em destaque (truncado) e o botão "Sair" embaixo. O e-mail NÃO aparece
- *         aqui (só no Perfil, em leitura); ele só é usado como nome por usuários antigos, sem nome,
- *         para o cartão nunca ficar vazio. Clicar no cartão (menos no "Sair") abre o Perfil.
- *  - <  md (mobile) : sidebar some. No lugar entram:
- *       • uma barra fina no topo (título + avatar). O avatar abre um menu com Perfil e "Sair"
- *         (<MenuUsuario>), para a barra de baixo ficar só com as 5 telas, e
- *       • uma BOTTOM NAV fixa no rodapé da tela, com os mesmos itens e ÍCONES da sidebar
- *         (Resumo, Receitas, Despesas, Porquinho, Metas — a lista NAV abaixo alimenta as duas), o ícone
- *         acima do rótulo e o item ativo em amarelo.
- *    O <main> ganha `pb-24` no mobile para o conteúdo não ficar atrás da
- *    bottom nav (`md:pb-6` volta ao normal no desktop).
+ *  - >= md (desktop): BARRA LATERAL fixa, colada na borda esquerda, 248px, altura total, fundo sólido
+ *    (`surface`, #111418) e borda direita (`border`):
+ *       • topo: marca (logo 36px com borda fina + "Painel Financeiro" 14px + "Controle pessoal" 11px);
+ *       • menu em 3 GRUPOS com rótulo pequeno: VISÃO GERAL (Resumo), LANÇAMENTOS (Receitas, Despesas)
+ *         e PATRIMÔNIO (Porquinho, Metas). Cada item = quadradinho de 30px com o ícone + texto 14px:
+ *           normal → quadradinho escuro, texto/ícone cinza; ícone de Receitas verde e de Despesas
+ *                    vermelho (as cores de receita/despesa do painel);
+ *           ativo  → quadradinho DOURADO com ícone escuro, texto dourado claro, fundo com degradê
+ *                    dourado suave e borda interna de 1px; `aria-current="page"` (o NavLink já põe);
+ *           hover  → fundo um pouco mais claro (150ms). Foco por teclado: anel dourado (index.css);
+ *       • em Despesas, a pílula "N a pagar" (despesas do MÊS ATUAL não pagas — context/PendentesContext.jsx);
+ *         com N = 0 não aparece;
+ *       • rodapé: o usuário numa linha simples (avatar com a inicial, nome completo e "Sair"). O nome leva
+ *         ao Perfil; "Sair" sai da conta — dois alvos de clique separados.
+ *  - <  md (mobile): a barra lateral some. Entram uma barra fina no topo (título + avatar com menu
+ *    Perfil/Sair — <MenuUsuario>) e a BARRA DE BAIXO fixa com as 5 telas, no mesmo estilo: item ativo com
+ *    quadradinho dourado, Receitas verde e Despesas vermelho no estado normal e, em Despesas, um
+ *    pontinho dourado quando há algo a pagar (sem número). O <main> ganha `pb-24` para o conteúdo não
+ *    ficar atrás dela.
  *
- * Responsabilidades além do layout:
- *  - proteger a área logada (sem sessão → /login; enquanto carrega → aviso);
- *  - marcar o item ativo (NavLink isActive) com a cor de destaque `accent`.
- *
- * Não recebe props — usa AuthContext + react-router.
+ * Responsabilidades além do layout: proteger a área logada (sem sessão → /login; carregando → aviso).
+ * Não recebe props — usa AuthContext + react-router. Rotas e ícones são os mesmos de antes.
  */
 import { NavLink, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -33,40 +32,181 @@ import { ICONE_NAV } from './IconesNav.jsx';
 import MenuUsuario from './MenuUsuario.jsx';
 import { CategoriasProvider } from '../context/CategoriasContext.jsx';
 import { AvisosProvider } from '../context/AvisosContext.jsx';
+import { PendentesProvider, usePendentes } from '../context/PendentesContext.jsx';
 import { inicialDoUsuario, nomeExibido } from '../lib/usuario.js';
 
-// Ordem do menu (sidebar e bottom nav): Resumo, Receitas, Despesas, Porquinho, Metas. O Resumo vem
-// primeiro por ser a página inicial (a raiz "/" e o pós-login levam a /resumo — ver App.jsx,
-// Login.jsx e Registro.jsx). Só a ordem importa aqui; as rotas e os ícones não mudam.
-const NAV = [
-  { to: '/resumo', label: 'Resumo' },
-  { to: '/receitas', label: 'Receitas' },
-  { to: '/despesas', label: 'Despesas' },
-  { to: '/porquinho', label: 'Porquinho' }, // caixinhas: onde o dinheiro guardado está
-  { to: '/metas', label: 'Metas' },
+// Grupos do menu (sidebar). A barra de baixo do celular usa os mesmos itens, na mesma ordem
+// (Resumo, Receitas, Despesas, Porquinho, Metas). `tom`: cor própria do ícone no estado normal.
+const GRUPOS = [
+  { rotulo: 'Visão geral', itens: [{ to: '/resumo', label: 'Resumo' }] },
+  {
+    rotulo: 'Lançamentos',
+    itens: [
+      { to: '/receitas', label: 'Receitas', tom: 'text-positive' },
+      { to: '/despesas', label: 'Despesas', tom: 'text-negative', pendentes: true },
+    ],
+  },
+  {
+    rotulo: 'Patrimônio',
+    itens: [
+      { to: '/porquinho', label: 'Porquinho' }, // caixinhas: onde o dinheiro guardado está
+      { to: '/metas', label: 'Metas' },
+    ],
+  },
 ];
+const NAV = GRUPOS.flatMap((g) => g.itens);
 
-// Item da sidebar (desktop). Altura mínima 44px = área de toque confortável.
-//  - `relative`: ancora a barrinha amarela do item ativo (ver <BarraAtiva> no JSX).
-//  - Ativo: fundo `bg` (um degrau abaixo da sidebar, para se destacar), borda sutil e
-//    texto/ícone em `accent`. Inativo: `muted`, e no hover um véu de 6% do texto principal
-//    (color-mix sobre as variáveis do tema, então segue a paleta) + texto principal.
-function classeSidebar({ isActive }) {
+// Tons do menu que não são variáveis do tema (derivados do Grafite, só da navegação):
+//   #171c22 quadradinho normal · #8b97a2 texto/ícone normal · #151a20 hover da linha ·
+//   #1a1306 ícone sobre o dourado · #E8C27A texto do item ativo · #5f6a74 rótulo dos grupos.
+// Dourado com transparência (#D4A24C + alfa em hex) no fundo/borda do ativo e na pílula.
+
+/** Linha de um item da sidebar (~44px, raio 10px, padding 6px 8px). */
+function classeItem({ isActive }) {
   return [
-    'relative flex min-h-[44px] items-center gap-3 rounded-lg border px-3 text-sm transition-colors',
+    'flex min-h-[44px] items-center gap-3 rounded-[10px] px-2 py-1.5 text-sm transition-colors duration-rapida',
     isActive
-      ? 'border-border bg-bg font-medium text-accent'
-      : 'border-transparent text-muted hover:bg-[color-mix(in_srgb,var(--color-fg)_6%,transparent)] hover:text-fg',
+      ? 'bg-[linear-gradient(90deg,#D4A24C22,#D4A24C08)] font-semibold text-[#E8C27A] shadow-[inset_0_0_0_1px_#D4A24C33]'
+      : 'text-[#8b97a2] hover:bg-[#151a20]',
   ].join(' ');
 }
 
-// Item da bottom nav (mobile). 56px de altura → toque folgado (mínimo recomendado: 44px).
-function classeBottom({ isActive }) {
-  return [
-    // `min-w-0`: com 5 itens no celular, cada um encolhe por igual (sem rolagem horizontal).
-    'flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 min-h-[56px] text-xs',
-    isActive ? 'text-accent' : 'text-muted',
-  ].join(' ');
+/** Quadradinho do ícone (30px, raio 9px): dourado no ativo; escuro com a cor do item no normal. */
+function QuadroIcone({ item, ativo, tamanho = 30, icone = 17 }) {
+  const Icone = ICONE_NAV[item.to];
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: tamanho, height: tamanho }}
+      className={[
+        'flex shrink-0 items-center justify-center rounded-[9px] transition-colors duration-rapida',
+        ativo ? 'bg-accent text-[#1a1306]' : `bg-[#171c22] ${item.tom ?? 'text-[#8b97a2]'}`,
+      ].join(' ')}
+    >
+      <Icone size={icone} />
+    </span>
+  );
+}
+
+/** Barra lateral do desktop: marca, grupos do menu e o usuário embaixo. */
+function BarraLateral({ user, onSair }) {
+  const { quantidade } = usePendentes();
+  return (
+    <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-[248px] md:flex-col md:border-r md:border-border md:bg-surface">
+      {/* ---------- Marca ---------- */}
+      <div className="flex items-center gap-3 border-b border-border px-4 py-5">
+        <img
+          src="/icon-192.png"
+          alt=""
+          width="36"
+          height="36"
+          className="h-9 w-9 shrink-0 rounded-[10px] border border-border object-cover"
+        />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold leading-tight tracking-tight">Painel Financeiro</p>
+          <p className="mt-0.5 truncate text-[11px] text-muted">Controle pessoal</p>
+        </div>
+      </div>
+
+      {/* ---------- Menu em grupos (cada grupo é uma lista com o rótulo como título) ---------- */}
+      <nav aria-label="Menu principal" className="flex-1 overflow-y-auto px-3 pb-3">
+        {GRUPOS.map((grupo) => (
+          <div key={grupo.rotulo} role="group" aria-labelledby={`grupo-${grupo.rotulo}`}>
+            <p
+              id={`grupo-${grupo.rotulo}`}
+              className="px-3 pb-1.5 pt-3.5 text-[10px] font-medium uppercase tracking-[0.1em] text-[#5f6a74]"
+            >
+              {grupo.rotulo}
+            </p>
+            <div className="flex flex-col gap-0.5">
+              {grupo.itens.map((item) => (
+                <NavLink key={item.to} to={item.to} className={classeItem}>
+                  {({ isActive }) => (
+                    <>
+                      <QuadroIcone item={item} ativo={isActive} />
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      {/* Pílula "N a pagar" (só em Despesas, só com N > 0). */}
+                      {item.pendentes && quantidade > 0 && (
+                        <span className="shrink-0 rounded-full bg-[#D4A24C22] px-2 py-0.5 text-[11px] font-medium text-accent">
+                          {quantidade} a pagar
+                        </span>
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* ---------- Usuário: linha simples, colada embaixo ----------
+          Dois alvos separados: o bloco avatar+nome é um link para o Perfil; "Sair" é um botão. */}
+      <div className="flex items-center gap-3 border-t border-border px-4 py-3">
+        <NavLink
+          to="/perfil"
+          title="Abrir perfil"
+          className={({ isActive }) =>
+            `flex min-w-0 flex-1 items-center gap-3 rounded-[10px] py-1 transition-colors duration-rapida hover:text-fg ${isActive ? 'text-[#E8C27A]' : 'text-fg'}`
+          }
+        >
+          {/* Avatar: círculo de 32px com a inicial do nome em dourado. */}
+          <span
+            aria-hidden="true"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-[#171c22] text-sm font-semibold text-accent"
+          >
+            {inicialDoUsuario(user)}
+          </span>
+          <span className="min-w-0 truncate text-[13px] font-semibold">{nomeExibido(user)}</span>
+        </NavLink>
+        <button
+          type="button"
+          onClick={onSair}
+          className="min-h-[32px] shrink-0 rounded px-1 text-[11px] font-medium text-accent transition-opacity duration-rapida hover:opacity-80"
+        >
+          Sair
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+/** Barra de baixo do celular: as 5 telas, mesmo estilo de cores; pontinho em Despesas se N > 0. */
+function BarraInferior() {
+  const { quantidade } = usePendentes();
+  return (
+    <nav
+      aria-label="Menu principal"
+      className="fixed inset-x-0 bottom-0 z-10 flex border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      {NAV.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          // `min-w-0 flex-1`: os 5 itens dividem a largura por igual (sem rolagem horizontal).
+          className={({ isActive }) =>
+            `flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] ${isActive ? 'font-semibold text-[#E8C27A]' : 'text-[#8b97a2]'}`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              <span className="relative">
+                <QuadroIcone item={item} ativo={isActive} tamanho={28} icone={16} />
+                {item.pendentes && quantidade > 0 && (
+                  <>
+                    {/* Pontinho dourado (sem número); o texto fica para o leitor de tela. */}
+                    <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-surface" />
+                    <span className="sr-only">({quantidade} a pagar)</span>
+                  </>
+                )}
+              </span>
+              <span className="max-w-full truncate">{item.label}</span>
+            </>
+          )}
+        </NavLink>
+      ))}
+    </nav>
+  );
 }
 
 export default function Layout() {
@@ -76,132 +216,38 @@ export default function Layout() {
   if (!user) return <Navigate to="/login" replace />;
 
   return (
-    <div className="min-h-screen md:flex">
-      {/* ===================== SIDEBAR — só em >= md ===================== */}
-      <aside
-        className="hidden md:fixed md:inset-y-0 md:left-0 md:flex md:w-56 md:flex-col
-                   md:border-r md:border-border md:bg-surface"
-      >
-        {/* ---------- Marca: logo + nome + subtítulo, com divisória embaixo ---------- */}
-        <div className="flex items-center gap-3 border-b border-border px-5 py-5">
-          <img
-            src="/icon-192.png"
-            alt=""
-            width="38"
-            height="38"
-            className="h-[38px] w-[38px] shrink-0 rounded-[10px] border border-border object-cover"
-          />
-          <div className="min-w-0">
-            <p className="truncate text-[15px] font-semibold leading-tight tracking-tight">Painel Financeiro</p>
-            <p className="mt-0.5 truncate text-xs text-muted">Controle pessoal</p>
+    // Contador "a pagar" do menu (context/PendentesContext.jsx) — por fora de tudo: a sidebar, a
+    // barra de baixo e a tela de Despesas (que o atualiza na hora) leem o mesmo número.
+    <PendentesProvider>
+      <div className="min-h-screen md:flex">
+        <BarraLateral user={user} onSair={logout} />
+
+        {/* ===================== TOP BAR — só em < md ===================== */}
+        <header className="flex items-center justify-between border-b border-border bg-surface px-4 md:hidden">
+          <span className="font-semibold tracking-tight">Painel Financeiro</span>
+          {/* Avatar com menu (Perfil / Sair): mantém a barra inferior só com as 5 telas. */}
+          <MenuUsuario user={user} onSair={logout} />
+        </header>
+
+        {/* ===================== CONTEÚDO ===================== */}
+        {/* `md:ml-[248px]`: começa depois da barra lateral. Dentro, as páginas usam o contêiner
+            centralizado `.container-pagina` (até 1120px), que continua centrado no espaço que sobra.
+            Padding lateral: 16/24px no celular, 32px (`md`) e 40px (`lg`). `min-w-0` deixa o <main>
+            encolher dentro do flex (sem rolagem horizontal). */}
+        <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 md:ml-[248px] md:px-8 md:pb-8 lg:px-10">
+          <div className="mx-auto max-w-[1400px]">
+            {/* Categorias personalizadas do usuário, compartilhadas por todas as telas logadas. */}
+            {/* Avisos com "Desfazer" (um por vez, fixos no canto de baixo) — context/AvisosContext.jsx. */}
+            <CategoriasProvider>
+              <AvisosProvider>
+                <Outlet />
+              </AvisosProvider>
+            </CategoriasProvider>
           </div>
-        </div>
+        </main>
 
-        {/* ---------- Menu ---------- */}
-        <p className="px-5 pb-2 pt-5 text-[10px] font-medium uppercase tracking-[0.14em] text-muted/80">Menu</p>
-        <nav className="flex flex-col gap-1 px-3">
-          {NAV.map((item) => {
-            const Icone = ICONE_NAV[item.to];
-            return (
-              <NavLink key={item.to} to={item.to} className={classeSidebar}>
-                {({ isActive }) => (
-                  <>
-                    {/* Barrinha amarela de 3px encostada na borda esquerda da sidebar: o item tem
-                        12px de margem (px-3 do <nav>) + 1px de borda, daí o -left-[13px]. */}
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -left-[13px] top-2 bottom-2 w-[3px] rounded-r bg-accent"
-                      />
-                    )}
-                    <Icone size={18} />
-                    {item.label}
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* ---------- Rodapé: cartão do usuário (avatar + nome + e-mail + Sair) ----------
-            O cartão inteiro leva ao Perfil: um <NavLink> invisível cobre toda a área (absolute
-            inset-0) e o conteúdo por cima tem `pointer-events-none`, então o clique "atravessa"
-            para o link. Só o botão "Sair" reativa os cliques (pointer-events-auto) e, por ficar
-            acima do link, NÃO abre o Perfil. */}
-        <div className="mt-auto p-3">
-          <div className="relative rounded-lg border border-border bg-bg transition-colors hover:border-muted">
-            <NavLink
-              to="/perfil"
-              aria-label="Abrir perfil"
-              className={({ isActive }) =>
-                `absolute inset-0 rounded-lg ${isActive ? 'ring-1 ring-accent' : ''}`
-              }
-            />
-            <div className="pointer-events-none relative flex items-center gap-3 p-3">
-              {/* Avatar: círculo de 32px com a inicial do nome (shrink-0 mantém sempre redondo). */}
-              <div
-                aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-sm font-semibold text-accent"
-              >
-                {inicialDoUsuario(user)}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-fg" title={nomeExibido(user)}>
-                  {nomeExibido(user)}
-                </p>
-                {/* Sem linha de e-mail: avatar, nome e "Sair" ficam centralizados na vertical
-                    (`items-center` no contêiner), sem sobrar espaço. O e-mail está só no Perfil. */}
-                <button
-                  onClick={logout}
-                  className="pointer-events-auto relative flex min-h-[28px] items-center text-xs font-medium text-accent hover:opacity-80"
-                >
-                  Sair
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* ===================== TOP BAR — só em < md ===================== */}
-      <header className="flex items-center justify-between border-b border-border bg-surface px-4 md:hidden">
-        <span className="font-semibold tracking-tight">Painel Financeiro</span>
-        {/* Avatar com menu (Perfil / Sair): mantém a barra inferior só com as 5 telas. */}
-        <MenuUsuario user={user} onSair={logout} />
-      </header>
-
-      {/* ===================== CONTEÚDO ===================== */}
-      {/* LARGURA DA ÁREA DE CONTEÚDO: até 1400px, centrada. Até ~1280px ocupa tudo o que sobra
-          (janela − sidebar − padding); em telas muito largas (> 1800px) o limite de 1400px evita
-          esticar demais. Padding lateral: 16/24px no celular, 32px (`md`) e 40px (`lg`). `min-w-0`
-          deixa o <main> encolher dentro do flex (sem rolagem horizontal). */}
-      <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:ml-56 md:px-8 lg:px-10 pb-24 md:pb-8">
-        <div className="mx-auto max-w-[1400px]">
-          {/* Categorias personalizadas do usuário, compartilhadas por todas as telas logadas. */}
-          {/* Avisos com "Desfazer" (um por vez, fixos no canto de baixo) — context/AvisosContext.jsx. */}
-          <CategoriasProvider>
-            <AvisosProvider>
-              <Outlet />
-            </AvisosProvider>
-          </CategoriasProvider>
-        </div>
-      </main>
-
-      {/* ===================== BOTTOM NAV — só em < md, fixa ===================== */}
-      <nav
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-border bg-surface
-                   pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        {NAV.map((item) => {
-          const Icone = ICONE_NAV[item.to];
-          return (
-            <NavLink key={item.to} to={item.to} className={classeBottom}>
-              <Icone size={20} />
-              {item.label}
-            </NavLink>
-          );
-        })}
-      </nav>
-    </div>
+        <BarraInferior />
+      </div>
+    </PendentesProvider>
   );
 }
