@@ -26,14 +26,17 @@
  *  - total do mês no rodapé da lista e no painel "Receitas do mês" (com a divisão fixas / avulsas).
  * Inputs em 16px (sem zoom no iOS); botões com área de toque confortável.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import { useMesSelecionado } from '../hooks/useMesSelecionado.js';
 import { DURACAO_AVISO_FIXOS, mensagemFixosGerados, mensagemFixosPorMes } from '../lib/mes.js';
 import ConfirmarExclusaoFixo from '../components/ConfirmarExclusaoFixo.jsx';
+import { ehErroDeRede, useAvisos } from '../context/AvisosContext.jsx';
+import { useTransicaoMes } from '../hooks/useTransicaoMes.js';
 import ListaReceitas from '../components/ListaReceitas.jsx';
 import ReceitasMesCard from '../components/ReceitasMesCard.jsx';
+import { PainelEsqueleto } from '../components/Esqueleto.jsx';
 // Layout compartilhado com Despesas: cabeçalho, faixa do formulário e corpo (lista + painel).
 import {
   BotoesFaixa,
@@ -47,6 +50,10 @@ const FORM_VAZIO = { fonte: '', descricao: '', valor: '', recorrente: false };
 
 export default function Receitas() {
   const [mes, setMes] = useMesSelecionado();
+  const mesRef = useRef(mes); // mês exibido AGORA (uma exclusão concluída depois só recarrega se for o mesmo)
+  mesRef.current = mes;
+  // Avisos padronizados (canto de baixo, ~6 s, "Desfazer") — context/AvisosContext.jsx.
+  const { avisarErro, adiarExclusao, enviarPendente } = useAvisos();
   const [aviso, setAviso] = useState(''); // "N fixos adicionados em <mês>" (sincronização dos fixos)
   // O aviso dos fixos some sozinho depois de alguns segundos.
   useEffect(() => {
@@ -54,7 +61,7 @@ export default function Receitas() {
     const id = setTimeout(() => setAviso(''), DURACAO_AVISO_FIXOS);
     return () => clearTimeout(id);
   }, [aviso]);
-  const { itens: receitas, carregando, erro, recarregar } = useRecurso(
+  const { itens: receitas, setItens: setReceitas, carregando, erro, recarregar } = useRecurso(
     `/receitas?mes=${mes}`,
     'receitas',
     // A API informa quantos fixos criou ao abrir o mês; só mostramos quando > 0.
@@ -77,6 +84,7 @@ export default function Receitas() {
   }
 
   function trocarMes(novo) {
+    enviarPendente(); // exclusão adiada vai agora (a lista do outro mês não pode "ressuscitá-la")
     setAviso('');
     setAvisoFixos('');
     setExcluindoFixo(null);
@@ -84,9 +92,10 @@ export default function Receitas() {
   }
 
   async function adicionar(e) {
-    e.preventDefault();
+    e?.preventDefault(); // sem evento quando é o "Tentar de novo" do aviso
     setErroForm('');
     setSalvando(true);
+    await enviarPendente(); // a recarga abaixo não pode trazer de volta uma exclusão ainda adiada
     try {
       const { data: criado } = await api.post('/receitas', {
         fonte: form.fonte,
@@ -100,48 +109,69 @@ export default function Receitas() {
       if (criado?.fixosPorMes) setAviso(mensagemFixosPorMes(criado.fixosPorMes));
       await recarregar();
     } catch (err) {
-      setErroForm(err.response?.data?.message || 'Não foi possível salvar.');
+      // Rede: aviso vermelho com "Tentar de novo" (o formulário continua preenchido). Recusa do
+      // servidor (validação): a mensagem dele, na própria faixa.
+      if (ehErroDeRede(err)) avisarErro({ tentarDeNovo: () => adicionar() });
+      else setErroForm(err.response?.data?.message || 'Não foi possível salvar.');
     } finally {
       setSalvando(false);
     }
   }
 
   const [excluindoFixo, setExcluindoFixo] = useState(null); // fixo aguardando "só este mês / seguintes"
-  const [excluindo, setExcluindo] = useState(false);
   const [avisoFixos, setAvisoFixos] = useState(''); // "Aplicado também a N meses seguintes" etc.
 
   /** Texto discreto para quantos lançamentos dos meses seguintes foram alterados/excluídos. */
   const mesesSeguintes = (n) => `${n} ${n === 1 ? 'mês seguinte' : 'meses seguintes'}`;
 
   /**
-   * Excluir: lançamento comum sai na hora; FIXO abre a pergunta <ConfirmarExclusaoFixo>
-   * (padrão: só este mês; ou também os meses seguintes).
+   * EXCLUSÃO COM "DESFAZER" (mesma regra de Despesas): a linha sai da tela na hora e o DELETE só vai ao
+   * servidor quando o aviso some, quando outro aviso entra ou ao trocar de mês/página. "Desfazer"
+   * devolve a linha e nada é enviado; falha do servidor devolve a linha e mostra o erro.
    */
-  async function excluir(id) {
+  function excluirComDesfazer(item, params, mensagem) {
+    const indice = receitas.findIndex((r) => r._id === item._id);
+    const mesDaExclusao = mes;
+    setReceitas((lista) => lista.filter((r) => r._id !== item._id));
+    const devolver = () =>
+      setReceitas((lista) => (lista.some((r) => r._id === item._id) ? lista : [...lista.slice(0, indice), item, ...lista.slice(indice)]));
+    adiarExclusao({
+      mensagem,
+      url: `/receitas/${item._id}`,
+      params,
+      aoDesfazer: devolver,
+      aoFalhar: () => mesRef.current === mesDaExclusao && devolver(),
+      aoConcluir: (data) => {
+        if (mesRef.current !== mesDaExclusao) return;
+        const extras = (data?.removidas ?? 1) - 1;
+        if (extras > 0) setAvisoFixos(`Excluído também de ${mesesSeguintes(extras)}.`);
+      },
+    });
+  }
+
+  /**
+   * Excluir: lançamento comum sai na hora (com "Desfazer"); FIXO abre antes a pergunta
+   * <ConfirmarExclusaoFixo> (padrão: só este mês; ou também os meses seguintes).
+   */
+  function excluir(id) {
     const item = receitas.find((x) => x._id === id);
-    if (item?.recorrente) {
+    if (!item) return;
+    if (item.recorrente) {
       setExcluindoFixo(item);
       return;
     }
-    await api.delete(`/receitas/${id}`);
-    recarregar();
+    excluirComDesfazer(item, {}, `Receita "${item.fonte}" excluída.`);
   }
 
-  /** Exclui o fixo com o escopo escolhido; avisa quantos meses seguintes também saíram. */
-  async function excluirFixo(escopo) {
+  /** Exclui o fixo com o escopo escolhido (também com "Desfazer"). */
+  function excluirFixo(escopo) {
     const item = excluindoFixo;
-    setExcluindo(true);
-    try {
-      const { data } = await api.delete(`/receitas/${item._id}`, { params: escopo === 'seguintes' ? { escopo } : {} });
-      const extras = (data?.removidas ?? 1) - 1;
-      setAvisoFixos(extras > 0 ? `Excluído também de ${mesesSeguintes(extras)}.` : '');
-      setExcluindoFixo(null);
-      await recarregar();
-    } catch (err) {
-      setAvisoFixos(err.response?.data?.message || 'Não foi possível excluir.');
-    } finally {
-      setExcluindo(false);
-    }
+    setExcluindoFixo(null);
+    excluirComDesfazer(
+      item,
+      escopo === 'seguintes' ? { escopo } : {},
+      escopo === 'seguintes' ? `Receita "${item.fonte}" excluída deste e dos próximos meses.` : `Receita "${item.fonte}" excluída deste mês.`,
+    );
   }
 
   /**
@@ -157,6 +187,7 @@ export default function Receitas() {
     if (rascunho.valor === '' || Number.isNaN(valorNum) || valorNum < 0) {
       throw new Error('Valor deve ser um número maior ou igual a zero.');
     }
+    await enviarPendente(); // a recarga depois de salvar não pode trazer de volta uma exclusão adiada
     const { data } = await api.put(`/receitas/${id}`, {
       fonte,
       descricao: (rascunho.descricao ?? '').trim(),
@@ -169,6 +200,8 @@ export default function Receitas() {
     if (mensagemFixosPorMes(data.fixosPorMes)) setAviso(mensagemFixosPorMes(data.fixosPorMes));
     await recarregar();
   }
+
+  const refMes = useTransicaoMes(mes, carregando);
 
   return (
     // CONTÊINER ÚNICO da página (`.container-pagina` em index.css: até 1120px, centralizado — o mesmo
@@ -242,9 +275,11 @@ export default function Receitas() {
       )}
 
       {/* Corpo (compartilhado): lista (1fr, ~760px) + painel lateral (340px). */}
+      {/* Troca de mês suave (fade + 8px) sem a página mudar de altura — hooks/useTransicaoMes.js. */}
+      <div ref={refMes}>
       <CorpoComPainel
         rotuloPainel="Receitas do mês"
-        painel={<ReceitasMesCard receitas={receitas} />}
+        painel={carregando ? <PainelEsqueleto rotulo="Receitas do mês" /> : <ReceitasMesCard receitas={receitas} />}
         lista={
           <ListaReceitas
             itens={receitas}
@@ -256,12 +291,13 @@ export default function Receitas() {
           />
         }
       />
+      </div>
 
       {/* Pergunta ao excluir uma receita FIXA: só este mês (padrão) ou também os meses seguintes. */}
       {excluindoFixo && (
         <ConfirmarExclusaoFixo
           nome={excluindoFixo.fonte}
-          ocupado={excluindo}
+          ocupado={false} // a exclusão é adiada (aviso com Desfazer): a janela fecha na hora
           onEscolher={excluirFixo}
           onCancelar={() => setExcluindoFixo(null)}
         />

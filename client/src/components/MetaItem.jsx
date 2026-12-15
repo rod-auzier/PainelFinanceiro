@@ -171,7 +171,7 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
             ].join(' ')}
           >
             {meta.concluida && (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="text-bg">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="check-entra text-bg">
                 <path d="M20 6 9 17l-5-5" />
               </svg>
             )}
@@ -258,7 +258,7 @@ export default function MetaItem({ meta, caixinhas = [], cores = new Map(), onAl
             aria-valuenow={porcentagem}
             className="h-2 w-full overflow-hidden rounded-full bg-border"
           >
-            <div className="h-full rounded-full bg-positive transition-[width] duration-500" style={{ width: `${fracao * 100}%` }} />
+            <div className="barra-cresce h-full rounded-full bg-positive transition-[width] duration-lenta" style={{ width: `${fracao * 100}%` }} />
           </div>
           {/* "N%" à esquerda e a previsão (só metas com valor pendentes) à direita. */}
           <div className="mt-1.5 flex items-baseline justify-between gap-3 text-xs text-muted">

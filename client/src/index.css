@@ -45,6 +45,23 @@
      Ajuste a grade SÓ aqui: tamanho do quadrado e opacidade das linhas (branco). */
   --grade-tamanho: 52px;
   --grade-opacidade: 0.09;
+
+  /* --- TOKENS DE MOVIMENTO (fonte ÚNICA de verdade) ---
+     Toda transição/animação do app usa estas durações e este easing, para o movimento ser
+     consistente. O Tailwind também os usa: `transition-*` sem duração = 150ms + ease-out, e
+     `duration-rapida | duration-media | duration-lenta` (ver tailwind.config.js).
+       --dur-rapida  150ms  hover/foco, apertar botão, check da caixa "Paga"
+       --dur-media   200ms  troca de mês (fade + deslize de 8px), entrada do aviso
+       --dur-lenta   300ms  barras e elementos maiores
+       --dur-barra   400ms  barras de progresso crescendo de 0 ao carregar
+       --dur-contagem 600ms números que contam (lido em JS: lib/movimento.js)
+     Com `prefers-reduced-motion: reduce` tudo isso é desligado (bloco no fim do arquivo). */
+  --dur-rapida: 150ms;
+  --dur-media: 200ms;
+  --dur-lenta: 300ms;
+  --dur-barra: 400ms;
+  --dur-contagem: 600ms;
+  --ease-saida: cubic-bezier(0, 0, 0.2, 1); /* ease-out */
 }
 
 /* Celular (< 768px, o mesmo breakpoint `md` do Tailwind): grade mais discreta — quadrados
@@ -107,7 +124,67 @@
   }
 }
 
+@layer base {
+  /* FOCO VISÍVEL POR TECLADO: anel dourado fino em tudo que recebe foco (só no teclado —
+     `:focus-visible`; clicar com o mouse não mostra o anel). Campos de texto já mudam a borda. */
+  :where(button, a, [role='button'], [tabindex], summary, select):focus-visible {
+    outline: 1.5px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* BOTÕES DOURADOS (`bg-accent`): leve escurecimento no hover e "apertar" (scale .98) ao clicar.
+     Regra única aqui em vez de repetir classes em cada botão. */
+  button.bg-accent {
+    transition:
+      filter var(--dur-rapida) var(--ease-saida),
+      transform var(--dur-rapida) var(--ease-saida),
+      opacity var(--dur-rapida) var(--ease-saida);
+  }
+  button.bg-accent:not(:disabled):hover {
+    filter: brightness(0.92);
+  }
+  button.bg-accent:not(:disabled):active {
+    transform: scale(0.98);
+  }
+}
+
 @layer components {
+  /* SKELETON: forma cinza no lugar do conteúdo que está carregando, com um brilho suave que passa
+     (shimmer). Use com as MESMAS medidas do componente real (altura/largura) para não haver salto de
+     layout. Sem animação com reduced-motion (fica só a forma cinza). Componente: <Esqueleto>. */
+  .esqueleto {
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px;
+    background-color: var(--color-border);
+  }
+  .esqueleto::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+    animation: brilho-esqueleto 1.4s var(--ease-saida) infinite;
+  }
+
+  /* BARRAS DE PROGRESSO que "crescem" de 0 até o valor ao aparecer (pago, metas, caixinhas…).
+     Anima o `transform` (não a largura), então não interfere com a largura real nem com outras
+     transições da barra. */
+  .barra-cresce {
+    transform-origin: left center;
+    animation: barra-cresce var(--dur-barra) var(--ease-saida) both;
+  }
+
+  /* Check da caixa "Paga" / metas: o ✓ entra com um "pop" curto ao marcar. */
+  .check-entra {
+    animation: check-entra var(--dur-rapida) var(--ease-saida) both;
+  }
+
+  /* Aviso (toast) entrando de baixo. */
+  .aviso-entra {
+    animation: aviso-entra var(--dur-media) var(--ease-saida) both;
+  }
+
   /* Classe única para valores numéricos/monetários: fonte monoespaçada +
      `tabular-nums` (dígitos de largura fixa) para alinharem em colunas. */
   .num {
@@ -142,5 +219,45 @@
   .barra-anima,
   .donut-fatia {
     transition: none;
+  }
+}
+
+/* --- Keyframes do movimento (usam os tokens acima) --- */
+@keyframes brilho-esqueleto {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes barra-cresce {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes check-entra {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes aviso-entra {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* --- REDUCED MOTION: quem pede menos movimento vê o estado FINAL direto ---
+   Sem contagem (lib/movimento.js também confere), sem deslizes, sem brilho nos skeletons, sem
+   barras crescendo e sem transições. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .esqueleto::after {
+    display: none;
   }
 }

@@ -17,6 +17,7 @@
  */
 import { Link } from 'react-router-dom';
 import Money from './Money.jsx';
+import Esqueleto, { CarregandoSr } from './Esqueleto.jsx';
 import { textoPrevisaoCurto } from '../lib/previsao.js'; // mesmo texto do rodapé de cada meta na aba Metas
 
 export default function MetaDestaque({ destaque, erro }) {
@@ -34,7 +35,14 @@ export default function MetaDestaque({ destaque, erro }) {
     return (
       <div>
         {rotulo}
-        <p className="mt-2 text-sm text-muted">Carregando…</p>
+        {/* Esqueleto: valor, barra de 10px e a linha de % / previsão. */}
+        <CarregandoSr texto="Carregando a meta…" />
+        <Esqueleto className="mt-2 h-4 w-48" />
+        <Esqueleto className="mt-2 h-2.5 w-full rounded-full" />
+        <div className="mt-1.5 flex justify-between">
+          <Esqueleto className="h-3 w-10" />
+          <Esqueleto className="h-3 w-24" />
+        </div>
       </div>
     );
   }
@@ -79,7 +87,7 @@ export default function MetaDestaque({ destaque, erro }) {
         <Money value={acomp.saldoAtual} className="text-fg" /> / <Money value={meta.valorAlvo} />
       </p>
       <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-border" aria-hidden="true">
-        <div className="barra-anima h-full rounded-full bg-positive" style={{ width: `${fracao * 100}%` }} />
+        <div className="barra-cresce h-full rounded-full bg-positive" style={{ width: `${fracao * 100}%` }} />
       </div>
       <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted">
         <span className="num text-fg">{porcentagem}%</span>

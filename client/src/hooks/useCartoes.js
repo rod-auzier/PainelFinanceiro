@@ -10,6 +10,9 @@
  *  - criar     {({ nome, cor }) => Promise<cartao>}
  *  - atualizar {(id, { nome?, cor? }) => Promise<cartao>}
  *  - remover   {(id) => Promise<{ despesasAfetadas, faturasRemovidas }>}
+ *  - ocultar / reexibir {(id) => void}  esconde/mostra um cartão SÓ NA TELA — usado pela exclusão com
+ *              "Desfazer" (o cartão some na hora; o DELETE vai ao servidor quando o aviso some).
+ *              Enquanto oculto, as despesas dele aparecem como despesas comuns (como ficarão depois).
  *  - cartaoDaDespesa {(despesa) => cartao | null}  cartão EFETIVO de uma despesa: o do `cartaoId`; para
  *              as antigas (`cartao: true` sem `cartaoId`), o cartão padrão; senão `null` (não é cartão).
  *  As ações recarregam a lista ao terminar e deixam o erro da API subir (quem chama mostra).
@@ -18,7 +21,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api.js';
 
 export function useCartoes() {
-  const [cartoes, setCartoes] = useState([]);
+  const [todos, setCartoes] = useState([]);
+  const [ocultos, setOcultos] = useState(() => new Set()); // ids com exclusão adiada
+  const cartoes = useMemo(() => todos.filter((c) => !ocultos.has(String(c._id))), [todos, ocultos]);
+  const ocultar = useCallback((id) => setOcultos((s) => new Set(s).add(String(id))), []);
+  const reexibir = useCallback((id) => setOcultos((s) => {
+    const novo = new Set(s);
+    novo.delete(String(id));
+    return novo;
+  }), []);
   const [limite, setLimite] = useState(5);
   const [erro, setErro] = useState('');
 
@@ -70,5 +81,5 @@ export function useCartoes() {
     [porId, padrao],
   );
 
-  return { cartoes, limite, erro, recarregar, criar, atualizar, remover, cartaoDaDespesa };
+  return { cartoes, limite, erro, recarregar, criar, atualizar, remover, ocultar, reexibir, cartaoDaDespesa };
 }

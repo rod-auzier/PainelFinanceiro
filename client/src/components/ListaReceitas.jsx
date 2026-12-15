@@ -16,6 +16,7 @@
  */
 import { useState } from 'react';
 import Money from './Money.jsx';
+import { LinhasEsqueleto } from './Esqueleto.jsx';
 import { AcoesLinha, CAMPO_EDICAO, CardLista, CLASSE_EDICAO, CLASSE_LINHA } from './PaginaLancamentos.jsx';
 
 /** Edição de UMA receita no lugar da linha. */
@@ -90,9 +91,9 @@ export default function ListaReceitas({ itens, total, carregando, erro, onExclui
   const [editandoId, setEditandoId] = useState(null);
 
   return (
-    <CardLista rotulo="Lista de receitas" total={total} tom="positive">
+    <CardLista rotulo="Lista de receitas" total={total} tom="positive" carregando={carregando}>
       {carregando ? (
-        <p className="p-4 text-sm text-muted">Carregando…</p>
+        <LinhasEsqueleto n={6} /> // formas cinza no lugar das linhas (mesma altura)
       ) : erro ? (
         <p className="p-4 text-sm text-negative">{erro}</p>
       ) : itens.length === 0 ? (

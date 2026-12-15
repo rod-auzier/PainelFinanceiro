@@ -49,6 +49,8 @@ import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import MetaItem from '../components/MetaItem.jsx';
 import MetasResumoCard from '../components/MetasResumoCard.jsx';
+import Esqueleto, { CarregandoSr, PainelEsqueleto } from '../components/Esqueleto.jsx';
+import { ehErroDeRede, useAvisos } from '../context/AvisosContext.jsx';
 import {
   BotoesFaixa,
   CAMPO_FAIXA,
@@ -70,6 +72,7 @@ const mensagemDeErro = (err, padrao) => err.response?.data?.message || padrao;
 export default function Metas() {
   const [guardado, setGuardado] = useState(null); // { totalCaixinhas, saldoAcumulado, total, mesesFechados, mediaMensal, emAndamento }
   const [formAberto, setFormAberto] = useState(false); // faixa "+ Nova meta" (recolhida por padrão)
+  const { avisarErro, adiarExclusao } = useAvisos(); // avisos com "Desfazer" (context/AvisosContext.jsx)
   const [titulo, setTitulo] = useState('');
   const [valor, setValor] = useState('');
   const [vinculo, setVinculo] = useState(''); // nova meta: '' = total guardado; senão id da caixinha
@@ -108,7 +111,7 @@ export default function Metas() {
 
   /** Cria a meta (valor opcional). Espera a resposta (precisa do `_id` real) e põe no topo. */
   async function adicionar(e) {
-    e.preventDefault();
+    e?.preventDefault(); // sem evento quando é o "Tentar de novo" do aviso
     const texto = titulo.trim();
     if (!texto || adicionando) return;
 
@@ -132,7 +135,9 @@ export default function Metas() {
       setValor('');
       setVinculo('');
     } catch (err) {
-      setErroAcao(mensagemDeErro(err, 'Não foi possível adicionar a meta.'));
+      // Rede: aviso vermelho com "Tentar de novo" (os campos continuam preenchidos).
+      if (ehErroDeRede(err)) avisarErro({ tentarDeNovo: () => adicionar() });
+      else setErroAcao(mensagemDeErro(err, 'Não foi possível adicionar a meta.'));
     } finally {
       setAdicionando(false);
     }
@@ -149,21 +154,25 @@ export default function Metas() {
       await api.patch(`/metas/${meta._id}`, { concluida: novo }); // 2) sincroniza
     } catch (err) {
       setMetas(aplicar(!novo)); // 3) falhou: volta ao estado anterior
-      setErroAcao(mensagemDeErro(err, 'Não foi possível atualizar a meta.'));
+      avisarErro({ mensagem: mensagemDeErro(err, 'Não foi possível salvar a meta.'), tentarDeNovo: () => alternar(meta) });
     }
   }
 
-  /** Exclui. OTIMISTA: some na hora; se falhar, a meta reaparece. */
-  async function excluir(meta) {
+  /**
+   * Exclui COM "DESFAZER": a meta some da tela na hora e o DELETE só vai ao servidor quando o aviso
+   * some, quando outro aviso entra ou ao trocar de página. "Desfazer" (ou falha do servidor) a devolve
+   * — a posição é recalculada pela regra de ordenação (lib/metas.js).
+   */
+  function excluir(meta) {
     setErroAcao('');
     setMetas((atual) => atual.filter((m) => m._id !== meta._id));
-    try {
-      await api.delete(`/metas/${meta._id}`);
-    } catch (err) {
-      // Reinsere na posição certa (mais recentes primeiro, como a API devolve).
-      setMetas((atual) => [...atual, meta].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
-      setErroAcao(mensagemDeErro(err, 'Não foi possível excluir a meta.'));
-    }
+    const devolver = () => setMetas((atual) => (atual.some((m) => m._id === meta._id) ? atual : [...atual, meta]));
+    adiarExclusao({
+      mensagem: `Meta "${meta.titulo}" excluída.`,
+      url: `/metas/${meta._id}`,
+      aoDesfazer: devolver,
+      aoFalhar: devolver,
+    });
   }
 
   /**
@@ -200,7 +209,25 @@ export default function Metas() {
 
   // Lista: um card por meta, em coluna — pendentes (menor valor primeiro) e, embaixo, as concluídas.
   const lista = carregando ? (
-    <p className="text-muted">Carregando…</p>
+    // Esqueleto: três cards de meta (nome + saldo/alvo, "Acompanhando", barra, % e previsão).
+    <div className="space-y-2" aria-busy="true">
+      <CarregandoSr />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="rounded border border-border bg-surface p-3">
+          <div className="flex min-h-[44px] items-center gap-3">
+            <Esqueleto className="h-7 w-7 shrink-0" />
+            <Esqueleto className="h-4 w-40" />
+            <Esqueleto className="ml-auto hidden h-4 w-44 sm:block" />
+          </div>
+          <Esqueleto className="mt-2 h-3 w-56" />
+          <Esqueleto className="mt-3 h-2 w-full rounded-full" />
+          <div className="mt-2 flex justify-between">
+            <Esqueleto className="h-3 w-10" />
+            <Esqueleto className="h-3 w-28" />
+          </div>
+        </div>
+      ))}
+    </div>
   ) : erro ? (
     <div className="space-y-2">
       <p role="alert" className="text-negative">
@@ -298,7 +325,7 @@ export default function Metas() {
       {/* Corpo: lista (1fr) + painel lateral "Resumo" (340px). */}
       <CorpoComPainel
         rotuloPainel="Resumo das metas"
-        painel={!carregando && !erro && <MetasResumoCard guardado={guardado} metas={metas} concluidas={concluidas.length} />}
+        painel={carregando ? <PainelEsqueleto rotulo="Resumo" /> : !erro && <MetasResumoCard guardado={guardado} metas={metas} concluidas={concluidas.length} />}
         lista={lista}
       />
     </div>

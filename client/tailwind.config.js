@@ -51,6 +51,18 @@ export default {
         mono: ['"JetBrains Mono"', '"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
 
+      // TOKENS DE MOVIMENTO (definidos em src/index.css): `transition-*` sem duração usa 150ms e
+      // ease-out; `duration-rapida/media/lenta` = 150/200/300ms.
+      transitionDuration: {
+        DEFAULT: 'var(--dur-rapida)',
+        rapida: 'var(--dur-rapida)',
+        media: 'var(--dur-media)',
+        lenta: 'var(--dur-lenta)',
+      },
+      transitionTimingFunction: {
+        DEFAULT: 'var(--ease-saida)',
+      },
+
       borderRadius: {
         // "Cantos pouco arredondados" — mais discretos que o padrão do Tailwind.
         DEFAULT: '4px',

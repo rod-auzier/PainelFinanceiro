@@ -63,7 +63,8 @@ export default function ResumoTotalCard({ tipo, valor, anterior, nomeAnterior, p
         </p>
       </div>
 
-      <Money value={valor} tone={receita ? 'positive' : 'negative'} className="mt-2 block text-xl" />
+      {/* Conta de 0 (ou do mês anterior) até o valor ao carregar/trocar de mês — <Money animado>. */}
+      <Money value={valor} tone={receita ? 'positive' : 'negative'} className="mt-2 block text-xl" animado />
       {nota && <p className="mt-0.5 text-xs text-muted">{nota}</p>}
 
       {/* Comparação com o mês anterior (quando houver). */}
@@ -87,11 +88,11 @@ export default function ResumoTotalCard({ tipo, valor, anterior, nomeAnterior, p
         <div className="mt-3 border-t border-border pt-3">
           <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
             <span>Pago</span>
-            <Money value={pagamento.pago} className="text-fg" />
+            <Money value={pagamento.pago} className="text-fg" animado alinhar="direita" />
           </div>
           <div className="mt-1 flex items-baseline justify-between gap-3 text-xs text-muted">
             <span>Falta pagar</span>
-            <Money value={pagamento.faltaPagar} className="text-accent" />
+            <Money value={pagamento.faltaPagar} className="text-accent" animado alinhar="direita" />
           </div>
           <div
             role="progressbar"
@@ -102,7 +103,7 @@ export default function ResumoTotalCard({ tipo, valor, anterior, nomeAnterior, p
             className="mt-2 h-1 w-full overflow-hidden rounded-full bg-border"
           >
             <div
-              className="h-full rounded-full bg-positive transition-[width] duration-500"
+              className="barra-cresce h-full rounded-full bg-positive transition-[width] duration-lenta"
               style={{ width: `${Math.max(0, Math.min(pagamento.pago / valor, 1)) * 100}%` }}
             />
           </div>

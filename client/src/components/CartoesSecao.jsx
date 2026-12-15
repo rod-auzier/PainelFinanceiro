@@ -20,6 +20,7 @@
  * Layout: blocos empilhados (o painel é estreito, ~290px no desktop).
  */
 import { useState } from 'react';
+import { useAvisos } from '../context/AvisosContext.jsx';
 import { primeiraCorLivre } from '../lib/constants.js';
 import CartaoCard from './CartaoCard.jsx';
 import FormCategoria from './FormCategoria.jsx';
@@ -27,7 +28,8 @@ import FormCategoria from './FormCategoria.jsx';
 const qtdTexto = (n) => `${n} ${n === 1 ? 'despesa' : 'despesas'}`;
 
 export default function CartoesSecao({ mes, situacoes, cartoes, aoAlterar, pagamentoPorCartao = {}, onPagarFatura }) {
-  const { cartoes: lista, limite, criar, atualizar, remover } = cartoes;
+  const { cartoes: lista, limite, criar, atualizar, ocultar, reexibir, recarregar } = cartoes;
+  const { adiarExclusao } = useAvisos(); // exclusão com "Desfazer" (context/AvisosContext.jsx)
   const [editandoId, setEditandoId] = useState(null);
   const [excluindoId, setExcluindoId] = useState(null);
   const [criando, setCriando] = useState(false);
@@ -67,21 +69,28 @@ export default function CartoesSecao({ mes, situacoes, cartoes, aoAlterar, pagam
     await aoAlterar();
   }
 
-  async function confirmarExclusao(cartao) {
-    setOcupado(true);
+  /**
+   * Exclusão (já confirmada no bloco) COM "DESFAZER": o cartão some da tela na hora (as despesas dele
+   * aparecem como comuns, como ficarão) e o DELETE só vai ao servidor quando o aviso some, quando outro
+   * aviso entra ou ao trocar de mês/página. "Desfazer" (ou falha do servidor) traz o cartão de volta.
+   */
+  function confirmarExclusao(cartao) {
     setErro('');
-    try {
-      const { despesasAfetadas } = await remover(cartao._id);
-      setExcluindoId(null);
-      setAviso(
-        `Cartão "${cartao.nome}" excluído.${despesasAfetadas ? ` ${qtdTexto(despesasAfetadas)} ${despesasAfetadas === 1 ? 'virou despesa comum' : 'viraram despesas comuns'}.` : ''}`,
-      );
-      await aoAlterar();
-    } catch (err) {
-      setErro(err.response?.data?.message || 'Não foi possível excluir o cartão.');
-    } finally {
-      setOcupado(false);
-    }
+    setExcluindoId(null);
+    ocultar(cartao._id);
+    adiarExclusao({
+      mensagem: `Cartão "${cartao.nome}" excluído.`,
+      url: `/cartoes/${cartao._id}`,
+      aoDesfazer: () => reexibir(cartao._id),
+      aoFalhar: () => reexibir(cartao._id),
+      aoConcluir: async (data) => {
+        await recarregar(); // a lista já vem sem o cartão
+        reexibir(cartao._id); // limpa a marca de oculto
+        const n = data?.despesasAfetadas ?? 0;
+        if (n) setAviso(`${qtdTexto(n)} do cartão "${cartao.nome}" ${n === 1 ? 'virou despesa comum' : 'viraram despesas comuns'}.`);
+        await aoAlterar();
+      },
+    });
   }
 
   return (

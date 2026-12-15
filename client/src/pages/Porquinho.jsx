@@ -31,6 +31,8 @@ import { useMemo, useState } from 'react';
 import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import GuardadoCard from '../components/GuardadoCard.jsx';
+import Esqueleto, { LinhasEsqueleto, PainelEsqueleto } from '../components/Esqueleto.jsx';
+import { ehErroDeRede, useAvisos } from '../context/AvisosContext.jsx';
 import CaixinhaItem from '../components/CaixinhaItem.jsx';
 import {
   BotoesFaixa,
@@ -65,6 +67,7 @@ export default function Porquinho() {
   );
 
   const [formAberto, setFormAberto] = useState(false); // faixa "+ Nova caixinha" (recolhida por padrão)
+  const { avisarErro, adiarExclusao } = useAvisos(); // avisos com "Desfazer" (context/AvisosContext.jsx)
   const [nome, setNome] = useState('');
   const [valor, setValor] = useState('');
   const [erroAcao, setErroAcao] = useState('');
@@ -76,9 +79,10 @@ export default function Porquinho() {
   const noLimite = caixinhas.length >= limite;
 
   /** Adiciona — OTIMISTA: entra na hora com um id provisório, trocado pelo real quando a API responde. */
-  async function adicionar(e) {
-    e.preventDefault();
-    const r = validarCaixinha(nome, valor);
+  async function adicionar(e, retentativa = null) {
+    e?.preventDefault();
+    // No "Tentar de novo" os campos já foram devolvidos; usa os valores daquela tentativa.
+    const r = retentativa ?? validarCaixinha(nome, valor);
     if (r.erro) return setErroAcao(r.erro);
     if (noLimite) return setErroAcao(`Limite de ${limite} caixinhas atingido.`);
 
@@ -94,7 +98,9 @@ export default function Porquinho() {
       setCaixinhas((lista) => lista.filter((c) => c._id !== provisoria._id)); // desfaz
       setNome(r.nome); // devolve o que foi digitado, para tentar de novo
       setValor(String(r.valor));
-      setErroAcao(mensagemDeErro(err, 'Não foi possível adicionar a caixinha.'));
+      // Rede: aviso vermelho "Não foi possível salvar. Tentar de novo"; recusa do servidor: a mensagem dele.
+      if (ehErroDeRede(err)) avisarErro({ tentarDeNovo: () => adicionar(null, r) });
+      else setErroAcao(mensagemDeErro(err, 'Não foi possível adicionar a caixinha.'));
     }
   }
 
@@ -111,22 +117,31 @@ export default function Porquinho() {
     }
   }
 
-  /** Exclui (já confirmado) — OTIMISTA; se falhar, a caixinha volta à mesma posição. */
-  async function excluir(caixinha) {
+  /**
+   * Exclui (já confirmado na linha) COM "DESFAZER": a caixinha sai da tela na hora (o total acompanha) e
+   * o DELETE só vai ao servidor quando o aviso some, quando outro aviso entra ou ao trocar de página.
+   * "Desfazer" devolve a caixinha à mesma posição e nada é enviado; falha do servidor também a devolve.
+   */
+  function excluir(caixinha) {
     setErroAcao('');
     const indice = caixinhas.findIndex((c) => c._id === caixinha._id);
     setCaixinhas((lista) => lista.filter((c) => c._id !== caixinha._id));
-    try {
-      await api.delete(`/caixinhas/${caixinha._id}`);
-    } catch (err) {
-      setCaixinhas((lista) => [...lista.slice(0, indice), caixinha, ...lista.slice(indice)]);
-      setErroAcao(mensagemDeErro(err, 'Não foi possível excluir a caixinha.'));
-    }
+    const devolver = () =>
+      setCaixinhas((lista) => (lista.some((c) => c._id === caixinha._id) ? lista : [...lista.slice(0, indice), caixinha, ...lista.slice(indice)]));
+    adiarExclusao({
+      mensagem: `Caixinha "${caixinha.nome}" excluída.`,
+      url: `/caixinhas/${caixinha._id}`,
+      aoDesfazer: devolver,
+      aoFalhar: devolver,
+    });
   }
 
   // Lista (card): "Caixinhas · N de 20" no topo, uma linha por caixinha e o "Total" no rodapé.
   const lista = carregando ? (
-    <p className="text-muted">Carregando…</p>
+    // Esqueleto do card da lista (mesmas medidas: barra do topo, linhas e rodapé).
+    <CardLista rotulo="Caixinhas" barra={<Esqueleto className="h-4 w-28" />} total={0} tom="positive" carregando>
+      <LinhasEsqueleto n={4} />
+    </CardLista>
   ) : erro ? (
     <div className="space-y-2">
       <p role="alert" className="text-negative">
@@ -244,9 +259,12 @@ export default function Porquinho() {
       <CorpoComPainel
         rotuloPainel="Total guardado"
         painel={
-          !carregando &&
+          carregando ? (
+            <PainelEsqueleto rotulo="Total guardado" />
+          ) : (
           !erro &&
           guardado && <GuardadoCard guardado={guardado} totalCaixinhas={totalCaixinhas} caixinhas={ordenadas} cores={cores} />
+          )
         }
         lista={lista}
       />

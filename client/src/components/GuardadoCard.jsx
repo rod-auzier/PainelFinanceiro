@@ -33,7 +33,8 @@ export default function GuardadoCard({ guardado, totalCaixinhas, caixinhas = [],
   return (
     <section className="rounded border border-border bg-surface p-4 sm:p-5" aria-label="Total guardado">
       <p className="text-xs uppercase tracking-wide text-muted">Total guardado</p>
-      <Money value={total} tone="auto" className="mt-1 block text-[2rem] font-semibold leading-tight" />
+      {/* Conta até o total ao carregar (e do total anterior ao editar uma caixinha) — <Money animado>. */}
+      <Money value={total} tone="auto" className="mt-1 block text-[2rem] font-semibold leading-tight" animado />
 
       {/* Proporção de cada caixinha no total (só quando há valor para dividir). */}
       {total > 0 && (

@@ -39,7 +39,7 @@
  *  - "Gerenciar categorias" abre a mesma tela de gerenciar categorias numa janela.
  * Inputs em 16px (sem zoom no iOS); botões com área de toque confortável.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import { useMesSelecionado } from '../hooks/useMesSelecionado.js';
@@ -61,13 +61,19 @@ import CartoesSecao from '../components/CartoesSecao.jsx';
 import SeletorCartao from '../components/SeletorCartao.jsx';
 import ListaDespesas from '../components/ListaDespesas.jsx';
 import PagamentoMesCard from '../components/PagamentoMesCard.jsx';
-import AvisoDesfazer from '../components/AvisoDesfazer.jsx';
+import { PainelEsqueleto } from '../components/Esqueleto.jsx';
+import { ehErroDeRede, useAvisos } from '../context/AvisosContext.jsx';
+import { useTransicaoMes } from '../hooks/useTransicaoMes.js';
 import { useCartoes } from '../hooks/useCartoes.js';
 
 const FORM_VAZIO = { descricao: '', categoria: NOME_OUTROS, valor: '', recorrente: false, cartaoId: '' }; // '' = sem cartão
 
 export default function Despesas() {
   const [mes, setMes] = useMesSelecionado();
+  const mesRef = useRef(mes); // mês exibido AGORA (uma exclusão concluída depois só recarrega se for o mesmo)
+  mesRef.current = mes;
+  // Avisos padronizados (canto de baixo, ~6 s, "Desfazer") — context/AvisosContext.jsx.
+  const { avisar, avisarErro, adiarExclusao, enviarPendente } = useAvisos();
   const { resolver } = useCategorias(); // nome/cor de exibição da categoria de cada despesa
   const [aviso, setAviso] = useState(''); // "N fixos adicionados em <mês>" (sincronização dos fixos)
   // O aviso dos fixos some sozinho depois de alguns segundos.
@@ -167,8 +173,6 @@ export default function Despesas() {
     return mapa;
   }, [despesas, linhasVirtuais, cartaoDaDespesa]);
 
-  const [avisoLote, setAvisoLote] = useState(null); // { mensagem, desfazer } do último "pagar em lote"
-  const fecharAvisoLote = useCallback(() => setAvisoLote(null), []);
   // Soma das despesas pagas (só para os indicadores "Pago / Falta pagar" da linha de total).
   // (Uma linha calculada conta como paga quando a fatura do cartão dela está paga.)
   const totalPago = useMemo(
@@ -181,6 +185,7 @@ export default function Despesas() {
   }
 
   function trocarMes(novo) {
+    enviarPendente(); // exclusão adiada vai agora (a lista do outro mês não pode "ressuscitá-la")
     setAviso('');
     setAvisoFixos('');
     setExcluindoFixo(null);
@@ -190,20 +195,28 @@ export default function Despesas() {
   }
 
   /**
-   * Marca/desmarca UMA despesa como paga — atualização OTIMISTA: a caixa muda na hora e a API
-   * (PATCH /api/despesas/:id) é chamada em seguida; se falhar, volta ao estado anterior.
+   * Marca/desmarca UMA despesa como paga — atualização OTIMISTA: a caixa muda na hora, aparece o aviso
+   * com "Desfazer" e a API (PATCH /api/despesas/:id) é chamada em seguida; se falhar, volta ao estado
+   * anterior e aparece o aviso vermelho com "Tentar de novo".
    * Na LINHA CALCULADA a caixa alterna só a fatura do cartão (FaturaCartao.paga) — `alternarCalculada`.
+   * `silencioso`: sem aviso (é o próprio "Desfazer" chamando).
    */
-  async function alternarPaga(despesa) {
-    if (despesa.virtual) return alternarCalculada(despesa);
+  async function alternarPaga(despesa, { silencioso = false } = {}) {
+    if (despesa.virtual) return alternarCalculada(despesa, { silencioso });
     const nova = !despesa.paga;
     setErroPaga('');
     setDespesas((lista) => lista.map((d) => (d._id === despesa._id ? { ...d, paga: nova } : d)));
+    if (!silencioso) {
+      avisar({
+        mensagem: `"${despesa.descricao}" ${nova ? 'marcada como paga' : 'desmarcada'}.`,
+        desfazer: () => alternarPaga({ ...despesa, paga: nova }, { silencioso: true }),
+      });
+    }
     try {
       await api.patch(`/despesas/${despesa._id}`, { paga: nova });
     } catch {
       setDespesas((lista) => lista.map((d) => (d._id === despesa._id ? { ...d, paga: !nova } : d)));
-      setErroPaga('Não foi possível atualizar o pagamento. Tente de novo.');
+      avisarErro({ mensagem: 'Não foi possível salvar o pagamento.', tentarDeNovo: () => alternarPaga(despesa, { silencioso: true }) });
     }
   }
 
@@ -230,15 +243,21 @@ export default function Despesas() {
    * Caixa da LINHA CALCULADA "Outras compras no cartão (nome)": alterna SÓ o pago da fatura do cartão
    * (FaturaCartao.paga), sem mexer nas despesas (`ids: []`). Otimista: muda na hora; se falhar, volta.
    */
-  async function alternarCalculada(linha) {
+  async function alternarCalculada(linha, { silencioso = false } = {}) {
     const nova = !linha.paga;
     setErroPaga('');
     aplicarLote({ ids: [], paga: nova, faturas: [{ cartaoId: linha.cartaoId, paga: nova }] });
+    if (!silencioso) {
+      avisar({
+        mensagem: `"${linha.descricao}" ${nova ? 'marcada como paga' : 'desmarcada'}.`,
+        desfazer: () => alternarCalculada({ ...linha, paga: nova }, { silencioso: true }),
+      });
+    }
     try {
       await api.patch('/despesas/pagas', { mes, cartaoId: linha.cartaoId, paga: nova, ids: [] });
     } catch {
       aplicarLote({ ids: [], paga: !nova, faturas: [{ cartaoId: linha.cartaoId, paga: !nova }] });
-      setErroPaga('Não foi possível atualizar o pagamento da fatura. Tente de novo.');
+      avisarErro({ mensagem: 'Não foi possível salvar o pagamento da fatura.', tentarDeNovo: () => alternarCalculada(linha, { silencioso: true }) });
     }
   }
 
@@ -263,17 +282,27 @@ export default function Despesas() {
         n === 0
           ? `Nada${doCartao} para ${paga ? 'marcar' : 'desmarcar'}.`
           : `${n} ${n === 1 ? 'item' : 'itens'}${doCartao} ${paga ? (n === 1 ? 'marcado como pago' : 'marcados como pagos') : n === 1 ? 'desmarcado' : 'desmarcados'}.`;
-      setAvisoLote({
+      avisar({
         mensagem: texto,
         // Desfazer: só os ids alterados voltam ao valor anterior, e cada fatura ao seu estado anterior.
-        desfazer: async () => {
-          const restaurarFaturas = faturas.map((f) => ({ _id: f._id, paga: f.pagaAntes }));
-          await api.patch('/despesas/pagas', { mes, paga: !paga, ids: data.ids, restaurarFaturas });
-          aplicarLote({ ids: data.ids, paga: !paga, faturas: faturas.map((f) => ({ cartaoId: f.cartaoId, paga: f.pagaAntes })) });
-        },
+        desfazer:
+          n === 0
+            ? undefined
+            : async () => {
+                const restaurarFaturas = faturas.map((f) => ({ _id: f._id, paga: f.pagaAntes }));
+                try {
+                  await api.patch('/despesas/pagas', { mes, paga: !paga, ids: data.ids, restaurarFaturas });
+                  aplicarLote({ ids: data.ids, paga: !paga, faturas: faturas.map((f) => ({ cartaoId: f.cartaoId, paga: f.pagaAntes })) });
+                } catch {
+                  avisarErro({ mensagem: 'Não foi possível desfazer.' });
+                }
+              },
       });
     } catch (err) {
-      setErroPaga(err.response?.data?.message || 'Não foi possível atualizar os pagamentos. Tente de novo.');
+      avisarErro({
+        mensagem: err.response?.data?.message || 'Não foi possível salvar os pagamentos.',
+        tentarDeNovo: () => pagarEmLote({ cartao, paga }),
+      });
       recarregar({ silencioso: true });
     }
   }
@@ -284,9 +313,10 @@ export default function Despesas() {
   }
 
   async function adicionar(e) {
-    e.preventDefault();
+    e?.preventDefault(); // sem evento quando é o "Tentar de novo" do aviso
     setErroForm('');
     setSalvando(true);
+    await enviarPendente(); // a recarga abaixo não pode trazer de volta uma exclusão ainda adiada
     try {
       const { data: criado } = await api.post('/despesas', {
         descricao: form.descricao,
@@ -301,48 +331,73 @@ export default function Despesas() {
       if (criado?.fixosPorMes) setAviso(mensagemFixosPorMes(criado.fixosPorMes));
       await recarregar();
     } catch (err) {
-      setErroForm(err.response?.data?.message || 'Não foi possível salvar.');
+      // Rede: aviso vermelho com "Tentar de novo" (o formulário continua preenchido). Recusa do
+      // servidor (validação): a mensagem dele, na própria faixa.
+      if (ehErroDeRede(err)) avisarErro({ tentarDeNovo: () => adicionar() });
+      else setErroForm(err.response?.data?.message || 'Não foi possível salvar.');
     } finally {
       setSalvando(false);
     }
   }
 
   const [excluindoFixo, setExcluindoFixo] = useState(null); // fixo aguardando "só este mês / seguintes"
-  const [excluindo, setExcluindo] = useState(false);
   const [avisoFixos, setAvisoFixos] = useState(''); // "Aplicado também a N meses seguintes" etc.
 
   /** Texto discreto para quantos lançamentos dos meses seguintes foram alterados/excluídos. */
   const mesesSeguintes = (n) => `${n} ${n === 1 ? 'mês seguinte' : 'meses seguintes'}`;
 
   /**
-   * Excluir: lançamento comum sai na hora; FIXO abre a pergunta <ConfirmarExclusaoFixo>
-   * (padrão: só este mês; ou também os meses seguintes).
+   * EXCLUSÃO COM "DESFAZER": a linha sai da tela na hora e o DELETE só vai ao servidor quando o aviso
+   * some (~6 s), quando outro aviso entra ou quando o usuário troca de mês/página. "Desfazer" devolve a
+   * linha à mesma posição e nada é enviado. Se o servidor falhar, a linha volta e aparece o erro.
+   * @param {object} item     a despesa
+   * @param {object} params   query do DELETE ({ escopo: 'seguintes' } nos fixos "este e os seguintes")
+   * @param {string} mensagem texto do aviso
    */
-  async function excluir(id) {
+  function excluirComDesfazer(item, params, mensagem) {
+    const indice = despesas.findIndex((d) => d._id === item._id);
+    const mesDaExclusao = mes;
+    setDespesas((lista) => lista.filter((d) => d._id !== item._id));
+    const devolver = () =>
+      setDespesas((lista) => (lista.some((d) => d._id === item._id) ? lista : [...lista.slice(0, indice), item, ...lista.slice(indice)]));
+    adiarExclusao({
+      mensagem,
+      url: `/despesas/${item._id}`,
+      params,
+      aoDesfazer: devolver,
+      aoFalhar: () => mesRef.current === mesDaExclusao && devolver(),
+      aoConcluir: (data) => {
+        if (mesRef.current !== mesDaExclusao) return; // já está em outro mês: nada a atualizar aqui
+        const extras = (data?.removidas ?? 1) - 1;
+        if (extras > 0) setAvisoFixos(`Excluído também de ${mesesSeguintes(extras)}.`);
+        recarregar({ silencioso: true }); // linhas calculadas dos cartões mudam com a exclusão
+      },
+    });
+  }
+
+  /**
+   * Excluir: lançamento comum sai na hora (com "Desfazer"); FIXO abre antes a pergunta
+   * <ConfirmarExclusaoFixo> (padrão: só este mês; ou também os meses seguintes).
+   */
+  function excluir(id) {
     const item = despesas.find((x) => x._id === id);
-    if (item?.recorrente) {
+    if (!item) return;
+    if (item.recorrente) {
       setExcluindoFixo(item);
       return;
     }
-    await api.delete(`/despesas/${id}`);
-    recarregar();
+    excluirComDesfazer(item, {}, `"${item.descricao}" excluída.`);
   }
 
-  /** Exclui o fixo com o escopo escolhido; avisa quantos meses seguintes também saíram. */
-  async function excluirFixo(escopo) {
+  /** Exclui o fixo com o escopo escolhido (também com "Desfazer"). */
+  function excluirFixo(escopo) {
     const item = excluindoFixo;
-    setExcluindo(true);
-    try {
-      const { data } = await api.delete(`/despesas/${item._id}`, { params: escopo === 'seguintes' ? { escopo } : {} });
-      const extras = (data?.removidas ?? 1) - 1;
-      setAvisoFixos(extras > 0 ? `Excluído também de ${mesesSeguintes(extras)}.` : '');
-      setExcluindoFixo(null);
-      await recarregar();
-    } catch (err) {
-      setAvisoFixos(err.response?.data?.message || 'Não foi possível excluir.');
-    } finally {
-      setExcluindo(false);
-    }
+    setExcluindoFixo(null);
+    excluirComDesfazer(
+      item,
+      escopo === 'seguintes' ? { escopo } : {},
+      escopo === 'seguintes' ? `"${item.descricao}" excluída deste e dos próximos meses.` : `"${item.descricao}" excluída deste mês.`,
+    );
   }
 
   /**
@@ -358,6 +413,7 @@ export default function Despesas() {
     if (rascunho.valor === '' || Number.isNaN(valorNum) || valorNum < 0) {
       throw new Error('Valor deve ser um número maior ou igual a zero.');
     }
+    await enviarPendente(); // a recarga depois de salvar não pode trazer de volta uma exclusão adiada
     const { data } = await api.put(`/despesas/${id}`, {
       descricao,
       categoria: rascunho.categoria || NOME_OUTROS,
@@ -375,6 +431,9 @@ export default function Despesas() {
   /** Cartão de EXIBIÇÃO de uma linha: o da despesa (ou o padrão, nas antigas); na linha calculada, pelo id. */
   const cartaoDe = (d) =>
     d.virtual ? cartoes.cartoes.find((c) => String(c._id) === String(d.cartaoId)) ?? null : cartaoDaDespesa(d);
+
+  // Troca de mês suave (fade + 8px) sem a página mudar de altura — hooks/useTransicaoMes.js.
+  const refMes = useTransicaoMes(mes, carregando);
 
   return (
     // CONTÊINER ÚNICO da página (`.container-pagina` em index.css: até 1120px, centralizado).
@@ -452,17 +511,21 @@ export default function Despesas() {
       )}
 
       {/* ================= CORPO (compartilhado): lista (1fr, ~760px) + painel lateral (340px) ================= */}
+      <div ref={refMes}>
       <CorpoComPainel
         rotuloPainel="Resumo do mês e cartões"
         painel={
           <>
-            <PagamentoMesCard total={totalMes} pago={pagoMes} />
+            {carregando ? <PainelEsqueleto rotulo="Pagamento do mês" /> : <PagamentoMesCard total={totalMes} pago={pagoMes} />}
             {!carregando && !erro && (
               <CartoesSecao
                 mes={mes}
                 situacoes={situacoes}
                 cartoes={cartoes}
-                aoAlterar={() => recarregar({ silencioso: true })}
+                aoAlterar={async () => {
+                  await enviarPendente();
+                  recarregar({ silencioso: true });
+                }}
                 pagamentoPorCartao={pagamentoPorCartao}
                 onPagarFatura={(cartao, paga) => pagarEmLote({ cartao, paga })}
               />
@@ -497,17 +560,14 @@ export default function Despesas() {
           />
         }
       />
+      </div>
 
-      {/* Aviso temporário do "pagar em lote", com Desfazer (~6 s). */}
-      {avisoLote && (
-        <AvisoDesfazer mensagem={avisoLote.mensagem} onDesfazer={avisoLote.desfazer} onFechar={fecharAvisoLote} />
-      )}
 
       {/* Pergunta ao excluir um FIXO: só este mês (padrão) ou também os meses seguintes. */}
       {excluindoFixo && (
         <ConfirmarExclusaoFixo
           nome={excluindoFixo.descricao}
-          ocupado={excluindo}
+          ocupado={false} // a exclusão é adiada (aviso com Desfazer): a janela fecha na hora
           onEscolher={excluirFixo}
           onCancelar={() => setExcluindoFixo(null)}
         />

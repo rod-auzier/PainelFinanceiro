@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { brl } from '../lib/format.js';
 import Money from './Money.jsx';
+import Esqueleto, { CarregandoSr } from './Esqueleto.jsx';
 
 const ALTURA = 150; // altura total do SVG (px)
 const PAD = { topo: 10, base: 20, dir: 6 }; // margens internas; a esquerda depende dos rótulos do eixo
@@ -305,7 +306,12 @@ export default function EvolucaoMini({ evolucao, erro, periodo, onPeriodo, mesEx
       {erro ? (
         <p className="text-sm text-muted">{erro}</p>
       ) : evolucao == null ? (
-        <p className="text-sm text-muted" style={{ minHeight: ALTURA }}>Carregando…</p>
+        // Esqueleto do gráfico: mesma altura do SVG + a linha da legenda (a tela não pula ao chegar).
+        <div aria-busy="true">
+          <CarregandoSr texto="Carregando a evolução…" />
+          <Esqueleto className="w-full" style={{ height: ALTURA }} />
+          <Esqueleto className="mt-1 h-3 w-48" />
+        </div>
       ) : pontos.length === 0 ? (
         <p className="text-sm text-muted">Sem dados para mostrar.</p>
       ) : comoTabela ? (

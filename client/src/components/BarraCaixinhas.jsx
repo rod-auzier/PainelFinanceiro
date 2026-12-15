@@ -28,7 +28,7 @@ export default function BarraCaixinhas({ caixinhas, cores, total, legenda = true
     <div className="space-y-3">
       {/* Barra: 12px de altura, cantos arredondados; `gap-0.5` = vão de 2px entre os segmentos. */}
       <div
-        className={`flex ${fina ? 'h-2' : 'h-3'} w-full gap-0.5 overflow-hidden rounded-full bg-bg`}
+        className={`barra-cresce flex ${fina ? 'h-2' : 'h-3'} w-full gap-0.5 overflow-hidden rounded-full bg-bg`} // cresce de 0 ao aparecer
         role="img"
         aria-label={`Proporção das caixinhas: ${caixinhas
           .map((c) => `${c.nome} ${rotuloPercentual((c.valor / total) * 100)}`)
@@ -39,7 +39,7 @@ export default function BarraCaixinhas({ caixinhas, cores, total, legenda = true
           .map((c) => (
             <span
               key={c._id}
-              className="h-full transition-[width] duration-500 motion-reduce:transition-none"
+              className="h-full transition-[width] duration-lenta"
               style={{ width: `${(c.valor / total) * 100}%`, backgroundColor: cores.get(c._id) }}
               title={`${c.nome} · ${rotuloPercentual((c.valor / total) * 100)}`}
             />

@@ -75,7 +75,7 @@ export default function MetasResumoCard({ guardado, metas, concluidas }) {
                 aria-valuenow={porcentagem}
                 className="mt-2 h-2 w-full overflow-hidden rounded-full bg-border"
               >
-                <div className="h-full rounded-full bg-positive transition-[width] duration-500" style={{ width: `${fracao * 100}%` }} />
+                <div className="barra-cresce h-full rounded-full bg-positive transition-[width] duration-lenta" style={{ width: `${fracao * 100}%` }} />
               </div>
             </>
           ) : (

@@ -18,6 +18,7 @@
  * modo edição), para os formulários das duas telas ficarem idênticos.
  */
 import Money from './Money.jsx';
+import Esqueleto from './Esqueleto.jsx';
 import SeletorMes from './SeletorMes.jsx';
 import { mesAtual, rotuloMes } from '../lib/mes.js';
 
@@ -140,9 +141,10 @@ export function CorpoComPainel({ painel, lista, rotuloPainel }) {
 /**
  * Card da lista: barra do topo opcional, as linhas (`children`) e o rodapé só com "Total" + o valor
  * grande (`tom`: 'negative' em Despesas, 'positive' em Receitas e Porquinho), à direita.
- * Sem `total` (null/undefined), o rodapé não aparece.
+ * Sem `total` (null/undefined), o rodapé não aparece. Com `carregando`, o valor do rodapé vira um
+ * esqueleto do mesmo tamanho (nada de "R$ 0,00" enquanto os dados não chegaram).
  */
-export function CardLista({ rotulo, barra, total, tom, children }) {
+export function CardLista({ rotulo, barra, total, tom, carregando = false, children }) {
   return (
     <section className="overflow-hidden rounded border border-border bg-surface" aria-label={rotulo}>
       {barra && <div className="space-y-2 border-b border-border p-3">{barra}</div>}
@@ -150,7 +152,7 @@ export function CardLista({ rotulo, barra, total, tom, children }) {
       {total != null && (
         <div className="flex items-baseline justify-end gap-3 border-t border-border bg-[color-mix(in_srgb,var(--color-fg)_4%,var(--color-surface))] px-4 py-3">
           <span className="text-sm text-muted">Total</span>
-          <Money value={total} tone={tom} className="text-xl font-bold" />
+          {carregando ? <Esqueleto className="h-7 w-32" /> : <Money value={total} tone={tom} className="text-xl font-bold" />}
         </div>
       )}
     </section>

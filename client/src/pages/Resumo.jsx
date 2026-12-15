@@ -51,6 +51,8 @@ import MaioresDespesas from '../components/MaioresDespesas.jsx';
 import ResumoSaldoCard from '../components/ResumoSaldoCard.jsx';
 import ResumoTotalCard from '../components/ResumoTotalCard.jsx';
 import SeletorMes from '../components/SeletorMes.jsx';
+import ResumoEsqueleto from '../components/ResumoEsqueleto.jsx';
+import { useTransicaoMes } from '../hooks/useTransicaoMes.js';
 
 export default function Resumo() {
   const [mes, setMes] = useMesSelecionado();
@@ -172,11 +174,15 @@ export default function Resumo() {
     </div>
   );
 
+  // Troca de mês suave: fade + deslize de 8px quando os dados do novo mês chegam, sem a página mudar
+  // de altura no meio (hooks/useTransicaoMes.js). Enquanto carrega, o ESQUELETO ocupa o lugar dos cards.
+  const refMes = useTransicaoMes(mes, carregando);
+
   if (carregando || erro || !resumo) {
     return (
       <div className="space-y-6">
         {cabecalho}
-        {erro ? <p className="text-negative">{erro}</p> : <p className="text-muted">Carregando…</p>}
+        <div ref={refMes}>{erro ? <p className="text-negative">{erro}</p> : <ResumoEsqueleto />}</div>
       </div>
     );
   }
@@ -186,6 +192,7 @@ export default function Resumo() {
   return (
     <div className="space-y-6">
       {cabecalho}
+      <div ref={refMes} className="space-y-6">
 
       {/* Aviso discreto quando o servidor gerou os fixos do mês ao abri-lo. */}
       {aviso && (
@@ -235,6 +242,7 @@ export default function Resumo() {
       <div className="grid gap-5 md:grid-cols-2">
         <CategoriasDonut despesas={despesas} />
         <MaioresDespesas despesas={despesas} />
+      </div>
       </div>
     </div>
   );

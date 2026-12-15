@@ -39,6 +39,7 @@ import { useState } from 'react';
 import CaixaCheck from './CaixaCheck.jsx';
 import CategoriaPonto from './CategoriaPonto.jsx';
 import Money from './Money.jsx';
+import { LinhasEsqueleto } from './Esqueleto.jsx';
 import SeletorCartao from './SeletorCartao.jsx';
 import SeletorCategoria from './SeletorCategoria.jsx';
 import { IconeCartao } from './CartaoCard.jsx';
@@ -147,6 +148,7 @@ export default function ListaDespesas({
       rotulo="Lista de despesas"
       total={total}
       tom="negative"
+      carregando={carregando} // rodapé "Total" em esqueleto enquanto carrega
       // ---------- 1) Barra do topo: filtros | pagas + marcar todas + gerenciar categorias ----------
       barra={
         <>
@@ -232,7 +234,7 @@ export default function ListaDespesas({
     >
       {/* ---------- 2) Linhas ---------- */}
       {carregando ? (
-        <p className="p-4 text-sm text-muted">Carregando…</p>
+        <LinhasEsqueleto n={6} /> // formas cinza no lugar das linhas (mesma altura)
       ) : erro ? (
         <p className="p-4 text-sm text-negative">{erro}</p>
       ) : itens.length === 0 ? (

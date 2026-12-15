@@ -45,7 +45,8 @@ export default function ResumoSaldoCard({ mes, resumo, anterior, evolucao, meta 
     <section className="h-full rounded border border-border bg-surface p-5 sm:p-6 lg:p-7" aria-label="Saldo do mês">
       <p className="text-xs uppercase tracking-wide text-muted">Saldo final</p>
       {/* Número grande: 36px no celular → 48px (`sm`) → 64px (`lg`), sem estourar telas estreitas. */}
-      <Money value={resumo.saldo} tone="auto" className="mt-1 block text-[2.25rem] font-medium leading-tight sm:text-5xl lg:text-[64px]" />
+      {/* `animado`: conta de 0 (ou do saldo anterior) até o valor em ~600ms; leitor de tela lê o valor final. */}
+      <Money value={resumo.saldo} tone="auto" className="mt-1 block text-[2.25rem] font-medium leading-tight sm:text-5xl lg:text-[64px]" animado />
 
       {/* Status + diferença vs mês anterior (só com mês anterior fechado). */}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -29,7 +29,7 @@ export default function PagamentoMesCard({ total, pago }) {
         aria-valuemax={100}
         aria-valuenow={Math.round(fracao * 100)}
       >
-        <div className="h-full rounded-full bg-positive transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${fracao * 100}%` }} />
+        <div className="barra-cresce h-full rounded-full bg-positive transition-[width] duration-lenta" style={{ width: `${fracao * 100}%` }} />
       </div>
 
       <div className="mt-2 flex items-baseline justify-between gap-3 text-xs">

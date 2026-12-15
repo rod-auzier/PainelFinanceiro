@@ -84,17 +84,23 @@ Finanças/
 │       │   ├── previsao.js     # TEXTO da previsão das metas ("…chega em mar/2027", "~" se aproximada); a conta é no servidor
 │       ├── hooks/
 │       │   ├── useRecurso.js   # hook genérico de carregamento de lista da API
-│       │   └── useMesSelecionado.js # mês escolhido no seletor (guardado no sessionStorage)
+│       │   ├── useMesSelecionado.js # mês escolhido no seletor (guardado no sessionStorage)
+│       │   ├── useContagem.js  # números que "contam" até o valor (~600ms; desligado com reduced-motion)
+│       │   └── useTransicaoMes.js # troca de mês suave (fade + 8px) sem a página mudar de altura
 │       ├── services/
 │       │   └── api.js          # Instância axios + interceptor do token JWT
 │       ├── context/
 │       │   ├── AuthContext.jsx # Estado de auth (login/register/logout, localStorage)
-│       │   └── CategoriasContext.jsx # categorias PERSONALIZADAS do usuário (lista, nome→cor, criar/editar/excluir)
+│       │   ├── CategoriasContext.jsx # categorias PERSONALIZADAS do usuário (lista, nome→cor, criar/editar/excluir)
+│       │   └── AvisosContext.jsx # avisos com "Desfazer" (um por vez) e a exclusão ADIADA até o aviso sumir
 │       ├── components/
 │       │   ├── AuthForm.jsx                 # form e-mail+senha (Login e Registro; Registro com Nome/Sobrenome)
 │       │   ├── CampoSenha.jsx               # campo de senha com Mostrar/Ocultar
 │       │   ├── MenuUsuario.jsx              # menu do avatar no topo do celular (Perfil / Sair)
 │       │   ├── Layout.jsx                   # sidebar (>=md) / bottom nav (<md) + <Outlet>
+│       │   ├── AvisoDesfazer.jsx            # o aviso (toast) padrão: canto de baixo, ~6 s, Desfazer / Tentar de novo
+│       │   ├── Esqueleto.jsx                # formas cinza de carregamento (linhas, card do painel) com brilho suave
+│       │   ├── ResumoEsqueleto.jsx          # a tela de Resumo em esqueleto enquanto carrega
 │       │   ├── IconesNav.jsx                # ícones de linha (SVG inline) do menu
 │       │   ├── PaginaLancamentos.jsx        # layout COMPARTILHADO de Despesas/Receitas/Porquinho/Metas: cabeçalho, faixa do form, corpo, card, linha, ações
 │       │   ├── ListaReceitas.jsx            # Receitas: card da lista (2 áreas por linha, edição, total)
@@ -351,6 +357,53 @@ automático do iOS ao focar); botões e itens de navegação com **≥ 44×44px*
 
 ---
 
+## Movimento e feedback
+
+Toda animação do painel é feita com **CSS** (mais um hook pequeno de React onde precisa de JavaScript) —
+sem biblioteca de animação.
+
+**Tokens de movimento** (`client/src/index.css`, `:root`; espelhados em `lib/movimento.js` para o JS e no
+`tailwind.config.js` como `duration-rapida/media/lenta`):
+
+| Token | Valor | Onde |
+| --- | --- | --- |
+| `--dur-rapida` | 150ms | hover/foco, botões, ✓ da caixa "Paga" (padrão do `transition` do Tailwind) |
+| `--dur-media` | 200ms | troca de mês (fade + 8px), entrada do aviso |
+| `--dur-lenta` | 300ms | mudança de largura das barras |
+| `--dur-barra` | 400ms | barras de progresso crescendo de 0 ao aparecer (`.barra-cresce`) |
+| `--dur-contagem` | 600ms | números que contam (`<Money animado>`) |
+| `--ease-saida` | `cubic-bezier(0,0,0.2,1)` | curva ease-out usada em tudo |
+
+- **Números que contam** — Saldo final, Total de receitas/despesas e Pago/Falta pagar (Resumo) e Total
+  guardado (Porquinho) contam de 0 (ou do valor anterior) até o valor em ~600ms. Fonte mono tabular e o
+  formato `R$ 0.000,00` de sempre; um "fantasma" invisível com o valor final reserva a largura, então nada
+  pula. O leitor de tela lê só o **valor final exato** (o número que conta é `aria-hidden`).
+- **Troca de mês** (Resumo, Despesas, Receitas) — o conteúdo guarda a altura que tinha enquanto carrega e
+  entra com fade + deslize de 8px (200ms). MES_INICIAL e o limite do mês atual continuam no seletor.
+- **Esqueletos** — enquanto carrega, formas cinza do tamanho dos componentes reais (cards do Resumo,
+  gráfico, meta, linhas das listas, cards do painel) com um brilho suave.
+- **Micro-interações** — transições de 150ms no hover/foco; botões dourados escurecem um pouco no hover e
+  "afundam" (`scale(.98)`) no clique; anel de foco dourado fino só para teclado (`:focus-visible`); ✓ da
+  caixa "Paga" e das metas entra com um "pop" de 150ms.
+
+**`prefers-reduced-motion`**: com "reduzir movimento" ligado no sistema, nada conta (o valor aparece
+pronto), nada desliza, as barras não crescem e o brilho dos esqueletos some (bloco global no fim do
+`index.css` + `prefereMenosMovimento()` nos hooks).
+
+**Avisos e a regra do "Desfazer"** (`context/AvisosContext.jsx` + `components/AvisoDesfazer.jsx`):
+
+- Um aviso por vez, fixo no canto de baixo (acima da barra inferior no celular), some em ~6 s.
+- **Exclusões** (despesa, receita, caixinha, meta, cartão): o item sai da tela na hora, mas o `DELETE`
+  **só é enviado ao servidor quando o aviso some** (tempo esgotado ou ✕), quando outro aviso entra no
+  lugar, quando o usuário troca de página ou de mês, ou fecha a aba (aí vai com `fetch` `keepalive`).
+  Clicou em **Desfazer**? Nada é enviado e o item volta. **Não existe lixeira no banco**: até o envio o
+  registro continua intacto; depois, é a exclusão normal (sempre filtrada por `userId` no servidor).
+  Despesa/receita **fixa** continua perguntando antes "só este mês / este e os seguintes".
+- **Marcar/desmarcar paga** e **"Marcar todas como pagas"**: atualização otimista + aviso com Desfazer;
+  se o servidor falhar, a caixa volta ao estado anterior e aparece o erro.
+- **Falhas de rede/servidor**: aviso vermelho discreto "Não foi possível salvar." com **Tentar de novo**;
+  o formulário continua preenchido. Recusas de validação seguem com a mensagem junto do campo.
+
 ## Uso das telas (frontend)
 
 O app tem **duas telas públicas** (Login e Registro) e, após autenticar,
@@ -556,7 +609,9 @@ PicPay, Nubank — até **5**), cada um com a sua fatura.
    (A antiga caixa "Fatura paga" deu lugar a esse botão; a rota `PATCH /api/faturas/:mes/:cartaoId/paga`
    continua existindo.)
 - **Excluir um cartão** pede confirmação dizendo **quantas despesas** serão afetadas: elas **viram
-  despesas comuns** (nunca são apagadas) e as **faturas** daquele cartão são removidas.
+  despesas comuns** (nunca são apagadas) e as **faturas** daquele cartão são removidas. Confirmado, o
+  cartão some na hora com o aviso **Desfazer** — a exclusão só vai ao servidor quando o aviso some (ver
+  "Movimento e feedback").
 
 **A conta (por mês)** — função central `server/src/services/cartao.js` (`calcularCartao`,
 `cartoesDoMes` e `totalDespesasCorrigido`), usada por todas as telas:
@@ -855,6 +910,7 @@ seguem a **ordem de criação** — a cor de uma caixinha não muda quando os va
 caixinhas a paleta recomeça).
 - **Atualização otimista** em criar, editar e excluir: a tela muda na hora (o total também, porque é
   calculado a partir da lista na tela) e, se a API falhar, volta ao estado anterior e mostra o erro.
+  Excluir mostra o aviso **Desfazer** e só envia a exclusão quando o aviso some ("Movimento e feedback").
 - **Regras** (validadas no servidor): nome de **2 a 30 caracteres**, valor **número ≥ 0**, **no
   máximo 20 caixinhas** por usuário.
 

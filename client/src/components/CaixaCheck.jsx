@@ -10,6 +10,7 @@
  *
  * Acessibilidade: o <input type="checkbox"> é real, só oculto visualmente (`sr-only`), então
  * teclado (Tab/Espaço) e leitores de tela funcionam; `peer-focus-visible` desenha o foco na caixa.
+ * Ao marcar, o ✓ entra com um "pop" de 150ms (`.check-entra`, index.css; nada com reduced-motion).
  * Sem estado próprio — quem usa cuida da atualização (otimista) e da API.
  */
 export default function CaixaCheck({ marcada, onChange, rotulo }) {
@@ -31,7 +32,7 @@ export default function CaixaCheck({ marcada, onChange, rotulo }) {
         ].join(' ')}
       >
         {marcada && (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="text-bg">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" className="check-entra text-bg">
             <path d="M20 6 9 17l-5-5" />
           </svg>
         )}
